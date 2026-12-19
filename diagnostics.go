@@ -98,13 +98,18 @@ func (messages messageSchema) decodeDiagnosticMessage(data []byte, messageType, 
 		}
 		field, ok := schema[number]
 		if !ok {
-			// Preserve the existence and wire type of unknown future fields,
-			// not an invented semantic interpretation of their bytes.
+			// A field newer than this agent's schema: show it by number with
+			// the value its wire encoding carries, so it can be selected for
+			// the overlay without an agent update. Names come with the schema.
 			name := fmt.Sprintf("_unknown_%d", number)
+			if repeats[number] > 0 && repeats[number] < 1000 {
+				name = fmt.Sprintf("%s[%d]", name, repeats[number])
+			}
+			repeats[number]++
 			if prefix != "" {
 				name = prefix + "." + name
 			}
-			if err := diagnosticAppend(out, DiagnosticEntry{Path: name, Kind: "unknown", Value: fmt.Sprintf("wire %d, %d bytes", wire, len(raw))}); err != nil {
+			if err := appendUnknownField(out, name, wire, raw, depth); err != nil {
 				return err
 			}
 			continue
@@ -281,4 +286,78 @@ func attachDiagnosticMetricKeys(snapshot *DiagnosticSnapshot, catalog []MetricSp
 		snapshot.Entries = []DiagnosticEntry{}
 		snapshot.Error = "diagnostic exceeds 64 KiB limit"
 	}
+}
+
+// appendUnknownField infers a value from the wire type alone: varint as a
+// signed integer, fixed32/fixed64 as floating point, printable bytes as text,
+// and bytes that parse completely as protobuf as a nested group. Anything
+// else stays an opaque "unknown" entry.
+func appendUnknownField(out *[]DiagnosticEntry, path string, wire uint64, raw []byte, depth int) error {
+	entry := DiagnosticEntry{Path: path, Kind: "unknown", Value: fmt.Sprintf("wire %d, %d bytes", wire, len(raw))}
+	switch wire {
+	case 0:
+		v, _ := binary.Uvarint(raw)
+		entry.Kind, entry.Value = "int64", strconv.FormatInt(int64(v), 10)
+	case 5:
+		if v := float64(math.Float32frombits(binary.LittleEndian.Uint32(raw))); !math.IsNaN(v) && !math.IsInf(v, 0) {
+			entry.Kind, entry.Value = "float", v
+		}
+	case 1:
+		if v := math.Float64frombits(binary.LittleEndian.Uint64(raw)); !math.IsNaN(v) && !math.IsInf(v, 0) {
+			entry.Kind, entry.Value = "double", v
+		}
+	case 2:
+		if printableText(raw) {
+			entry.Kind, entry.Value = "string", string(raw)
+			break
+		}
+		if len(raw) != 0 && depth < 12 {
+			var nested []DiagnosticEntry
+			if decodeUnknownMessage(raw, path, &nested, depth+1) == nil && len(nested) != 0 {
+				for _, item := range nested {
+					if err := diagnosticAppend(out, item); err != nil {
+						return err
+					}
+				}
+				return nil
+			}
+		}
+	}
+	return diagnosticAppend(out, entry)
+}
+
+func printableText(raw []byte) bool {
+	if len(raw) == 0 || len(raw) > 1024 || !utf8.Valid(raw) {
+		return false
+	}
+	for _, r := range string(raw) {
+		if r < 32 || r == 127 {
+			return false
+		}
+	}
+	return true
+}
+
+// decodeUnknownMessage succeeds only if every byte is a well-formed field.
+func decodeUnknownMessage(data []byte, prefix string, out *[]DiagnosticEntry, depth int) error {
+	repeats := map[int]int{}
+	for len(data) != 0 {
+		number, wire, raw, rest, err := nextProtobufField(data)
+		if err != nil {
+			return err
+		}
+		name := fmt.Sprintf("%s._unknown_%d", prefix, number)
+		if repeats[number] > 0 && repeats[number] < 1000 {
+			name = fmt.Sprintf("%s[%d]", name, repeats[number])
+		}
+		repeats[number]++
+		if len(*out) >= maxDiagnosticEntries {
+			return errors.New("diagnostic exceeds 2048 entries")
+		}
+		if err := appendUnknownField(out, name, uint64(wire), raw, depth); err != nil {
+			return err
+		}
+		data = rest
+	}
+	return nil
 }

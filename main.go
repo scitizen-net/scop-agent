@@ -643,6 +643,8 @@ func (a *Application) runGame() {
 		var frames, decoded int
 		var firstFrame, firstDecoded bool
 		lastSummary := time.Now()
+		// Per game connection: contract details arrive once per revision.
+		var contracts contractCache
 		err = consumeStream(c, session.passphrase, func() {
 			a.mu.Lock()
 			if session == a.session {
@@ -652,6 +654,7 @@ func (a *Application) runGame() {
 			a.update()
 		}, func(frame []byte) {
 			frames++
+			frame = contracts.apply(frame)
 			a.mu.RLock()
 			catalog := a.config.Settings.Catalog
 			a.mu.RUnlock()
