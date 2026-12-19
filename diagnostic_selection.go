@@ -36,6 +36,20 @@ func diagnosticOverlayKey(path string) string {
 	return "diag_" + hex.EncodeToString(sum[:8])
 }
 
+// tileKeyAllowed accepts the stable key of a website catalog metric or of a
+// diagnostic field currently selected for the overlay. Free tiles shows both.
+func tileKeyAllowed(settings Settings, key string) bool {
+	if knownMetricKey(settings.Catalog, key) {
+		return true
+	}
+	for path, enabled := range settings.DiagnosticOverlay {
+		if enabled && diagnosticOverlayKey(path) == key {
+			return true
+		}
+	}
+	return false
+}
+
 func diagnosticOverlaySpec(path string) MetricSpec {
 	segments := strings.Split(path, ".")
 	group := "actions"

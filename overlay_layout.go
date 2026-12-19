@@ -2,6 +2,7 @@ package main
 
 import (
 	"math"
+	"sort"
 	"strings"
 	"unicode/utf8"
 )
@@ -351,6 +352,47 @@ func paletteFor(theme string) overlayPalette {
 // alpha for UpdateLayeredWindow. Only the background takes user opacity; all
 // labels, progress bars and borders stay fully visible. The magenta canvas
 // color marks completely transparent space between row/free tiles.
+// pixelRect is a half-open surface area: left/top inclusive, right/bottom exclusive.
+type pixelRect struct{ left, top, right, bottom int }
+
+// applyOverlayAlphaRects converts only the given areas of a width x height
+// surface. Free tiles are drawn on a zero (fully transparent) canvas, so the
+// rest of a full-monitor surface is already final and is not scanned.
+// Overlapping areas are merged per row so no pixel is converted twice.
+func applyOverlayAlphaRects(pixels []byte, width, height int, rects []pixelRect, background [3]byte, opacity int) {
+	if width <= 0 || height <= 0 || len(pixels) < width*height*4 {
+		return
+	}
+	type span struct{ from, to int }
+	spans := make([]span, 0, len(rects))
+	for y := 0; y < height; y++ {
+		spans = spans[:0]
+		for _, r := range rects {
+			if y < r.top || y >= r.bottom {
+				continue
+			}
+			from, to := max(0, r.left), min(width, r.right)
+			if from < to {
+				spans = append(spans, span{from, to})
+			}
+		}
+		if len(spans) == 0 {
+			continue
+		}
+		sort.Slice(spans, func(i, j int) bool { return spans[i].from < spans[j].from })
+		row := y * width * 4
+		current := spans[0]
+		for _, next := range append(spans[1:], span{width + 1, width + 1}) {
+			if next.from <= current.to {
+				current.to = max(current.to, next.to)
+				continue
+			}
+			applyOverlayAlpha(pixels[row+current.from*4:row+current.to*4], background, opacity, true)
+			current = next
+		}
+	}
+}
+
 func applyOverlayAlpha(pixels []byte, background [3]byte, opacity int, transparentCanvas bool) {
 	opacity = max(0, min(100, opacity))
 	alpha := byte((opacity*255 + 50) / 100)

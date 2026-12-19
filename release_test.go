@@ -11,7 +11,7 @@ import (
 )
 
 func TestReleaseVersionAndLegacySettingsCompatibility(t *testing.T) {
-	if appVersion != "0.8.0" {
+	if appVersion != "0.8.1" {
 		t.Fatalf("version %q", appVersion)
 	}
 	// The v1 settings wire format is unchanged. Local language preferences
@@ -82,7 +82,7 @@ func TestVersionCompareAndUpdateAdvertisement(t *testing.T) {
 			t.Errorf("version %q vs %q: got %v", tt.new, tt.old, got)
 		}
 	}
-	latest := "0.8.1"
+	latest := "0.8.2"
 	asset := agentFileName()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "" {

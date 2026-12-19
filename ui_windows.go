@@ -38,6 +38,7 @@ var (
 	updateLayeredWindow   = user32.NewProc("UpdateLayeredWindow")
 	createCompatibleDC    = gdi32.NewProc("CreateCompatibleDC")
 	createDIBSection      = gdi32.NewProc("CreateDIBSection")
+	gdiFlush              = gdi32.NewProc("GdiFlush")
 	deleteDC              = gdi32.NewProc("DeleteDC")
 	beginPaint            = user32.NewProc("BeginPaint")
 	endPaint              = user32.NewProc("EndPaint")
@@ -380,6 +381,7 @@ type windowsUI struct {
 	bitmapWidth           int32
 	bitmapHeight          int32
 	layeredFallback       bool
+	sparseAlpha           bool // Free tiles: only tile areas need alpha conversion.
 	themeState            overlayThemeState
 }
 
@@ -1009,8 +1011,18 @@ func (ui *windowsUI) presentSurface(settings Settings, pal overlayPalette) {
 	if ui.bitmapBits == nil || ui.width <= 0 || ui.height <= 0 {
 		return
 	}
+	gdiFlush.Call() // Finish batched GDI drawing before reading the DIB bits.
 	pixels := unsafe.Slice((*byte)(ui.bitmapBits), int(ui.width)*int(ui.height)*4)
-	applyOverlayAlpha(pixels, pal.background, settings.BackgroundOpacity, settings.Layout != "stacked")
+	if ui.sparseAlpha {
+		rects := make([]pixelRect, 0, len(ui.tiles))
+		for _, tile := range ui.tiles {
+			r := tile.rect
+			rects = append(rects, pixelRect{int(r.left), int(r.top), int(r.right), int(r.bottom)})
+		}
+		applyOverlayAlphaRects(pixels, int(ui.width), int(ui.height), rects, pal.background, settings.BackgroundOpacity)
+	} else {
+		applyOverlayAlpha(pixels, pal.background, settings.BackgroundOpacity, settings.Layout != "stacked")
+	}
 	screen, _, _ := getDC.Call(0)
 	if screen == 0 {
 		return
@@ -1057,7 +1069,15 @@ func (ui *windowsUI) paint() {
 	if !online {
 		metrics = nil
 	}
-	if settings.Layout == "tiles" || settings.Layout == "row" {
+	// Free tiles cover the whole monitor but draw only a few small cards.
+	// Start from a fully transparent surface and convert just the cards,
+	// instead of keying and scanning every pixel of the monitor each frame.
+	// Edit mode also draws a grid between cards, so it keeps the full pass.
+	ui.sparseAlpha = settings.Layout == "tiles" && !ui.editTiles && hdc == ui.bitmapDC && ui.bitmapBits != nil
+	if ui.sparseAlpha {
+		gdiFlush.Call()
+		clear(unsafe.Slice((*byte)(ui.bitmapBits), int(ui.width)*int(ui.height)*4))
+	} else if settings.Layout == "tiles" || settings.Layout == "row" {
 		fillOverlayRect(hdc, winRect{0, 0, ui.width, ui.height}, rgb(255, 0, 255))
 	} else {
 		fillOverlayRect(hdc, winRect{0, 0, ui.width, ui.height}, themeWin(pal.background))

@@ -434,7 +434,7 @@ func (a *Application) fetchSettings() error {
 		a.catalogIssue = ""
 	}
 	for key, pos := range cfg.TilePositions {
-		if !validTilePoint(pos) || !knownMetricKey(cfg.Catalog, key) {
+		if !validTilePoint(pos) || !tileKeyAllowed(cfg, key) {
 			delete(cfg.TilePositions, key)
 		}
 	}
@@ -1090,13 +1090,19 @@ func main() {
 // Explicit user drag updates use the paired session credential and optimistic revision.
 // The website is the authoritative preference store.
 func (a *Application) commitTilePositions(revision int64, positions map[string]TilePoint) error {
+	settings := a.getConfig().Settings
+	accepted := make(map[string]TilePoint, len(positions))
 	for key, pos := range positions {
-		if !validTilePoint(pos) || !knownMetricKey(a.getConfig().Settings.Catalog, key) {
+		if !validTilePoint(pos) {
 			return fmt.Errorf("invalid tile coordinate for %q", key)
+		}
+		// A field the user has since removed is simply no longer saved.
+		if tileKeyAllowed(settings, key) {
+			accepted[key] = pos
 		}
 	}
 	out, _, err := a.request("POST", "/wp-json/sccnc/v1/copilot/tiles", map[string]interface{}{
-		"revision": revision, "tile_positions": positions,
+		"revision": revision, "tile_positions": accepted,
 	}, true)
 	if err != nil {
 		return err
