@@ -1,6 +1,6 @@
 # SCOP Agent integration
 
-SCOP Agent 0.9.0 targets SCCNC 7.9.6. Free tiles positions of selected diagnostic fields need SCCNC 7.9.6 or later; an older site does not keep them. Update the development site and agent together. The site serves one metric catalog and no longer maintains a command switch or a separate response for older clients.
+SCOP Agent 0.9.0 targets SCCNC 7.11.0. The telemetry schema update through the site needs SCCNC 7.11.0 or later; with an older site the agent uses its last saved schema or the built-in one. Free tiles positions of selected diagnostic fields need SCCNC 7.9.6 or later. The site serves one metric catalog and no longer maintains a command switch or a separate response for older clients.
 
 ## Connection and permissions
 

@@ -246,7 +246,7 @@ func decodeCollections(frame []byte, at int64) FrameCollections {
 					valid = false
 					break
 				}
-				if f.u == 0 || diagnosticEnums["GameEvent.GameEventType"][f.u] == "" {
+				if f.u == 0 || currentEnums()["GameEvent.GameEventType"][f.u] == "" {
 					continue
 				}
 				events = append(events, GameEventTelemetry{int64(f.u), at})

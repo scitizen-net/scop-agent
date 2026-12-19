@@ -30,7 +30,7 @@ const maxDiagnosticEntries = 2048
 const maxDiagnosticBytes = 64 * 1024
 
 func decodeDiagnosticSnapshot(frame []byte) DiagnosticSnapshot {
-	return telemetryMessages.snapshot(frame)
+	return currentMessages().snapshot(frame)
 }
 func (messages messageSchema) snapshot(frame []byte) DiagnosticSnapshot {
 	snapshot := DiagnosticSnapshot{Entries: []DiagnosticEntry{}}
@@ -214,7 +214,7 @@ func (messages messageSchema) decodeDiagnosticMessage(data []byte, messageType, 
 				entry.Value = strconv.FormatInt(int64(v), 10)
 			}
 		default:
-			enum, ok := diagnosticEnums[kind]
+			enum, ok := currentEnums()[kind]
 			if !ok || wire != 0 {
 				return fmt.Errorf("%s: unknown field type", current)
 			}
@@ -239,7 +239,7 @@ func diagnosticMetricPath(spec MetricSpec) string {
 	parts := []string{}
 	message := "TelemetryStreamResponse"
 	for i, tag := range spec.Path {
-		field, ok := telemetryMessages[message][tag]
+		field, ok := currentMessages()[message][tag]
 		if !ok {
 			return ""
 		}
@@ -250,7 +250,7 @@ func diagnosticMetricPath(spec MetricSpec) string {
 		}
 		parts = append(parts, name)
 		if i < len(spec.Path)-1 {
-			if _, ok := telemetryMessages[typ]; !ok {
+			if _, ok := currentMessages()[typ]; !ok {
 				return ""
 			}
 			message = typ

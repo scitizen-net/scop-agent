@@ -981,7 +981,7 @@ func (messages messageSchema) decodeMetrics(frame []byte, catalog []MetricSpec) 
 		if kind == "" || len(item.Path) == 0 {
 			continue
 		}
-		if enum := diagnosticEnums[kind]; enum != nil {
+		if enum := currentEnums()[kind]; enum != nil {
 			f, ok := path(frame, item.Path...)
 			if !ok || f.typ != 0 || enum[f.u] == "" {
 				continue

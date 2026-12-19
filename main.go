@@ -12,6 +12,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -144,6 +145,7 @@ func newApp() *Application {
 	}
 	a.loadLanguage()
 	a.loadDataSharing()
+	a.loadCachedSchema()
 	a.gamePassphrase = a.loadPassphrase()
 	logLine(fmt.Sprintf("startup: saved game passphrase=%t", a.gamePassphrase != ""))
 	if userID := tokenUserID(a.config.Token); userID > 0 {
@@ -306,7 +308,7 @@ func (a *Application) request(method, path string, request interface{}, withToke
 	quiet := path == "/wp-json/sccnc/v1/copilot/telemetry" || path == "/wp-json/sccnc/v1/copilot/p2p-next"
 	// Routine successful polling is useful only during connection debugging.
 	if !a.connectionDebug.Load() {
-		switch path {
+		switch strings.SplitN(path, "?", 2)[0] {
 		case "/wp-json/sccnc/v1/copilot/settings", "/wp-json/sccnc/v1/copilot/presence", "/wp-json/sccnc/v1/copilot/command-next":
 			quiet = true
 		}
@@ -328,8 +330,8 @@ func (a *Application) request(method, path string, request interface{}, withToke
 		return nil, resp.StatusCode, nil
 	}
 	responseLimit := int64(32 * 1024)
-	if path == "/wp-json/sccnc/v1/copilot/settings" {
-		responseLimit = 128 * 1024
+	if strings.SplitN(path, "?", 2)[0] == "/wp-json/sccnc/v1/copilot/settings" {
+		responseLimit = 256 * 1024 // catalog plus, once per version, the field-name schema
 	}
 	data, e := io.ReadAll(io.LimitReader(resp.Body, responseLimit+1))
 	if int64(len(data)) > responseLimit {
@@ -354,7 +356,8 @@ func (a *Application) request(method, path string, request interface{}, withToke
 	return result, resp.StatusCode, nil
 }
 func (a *Application) fetchSettings() error {
-	result, status, err := a.request("GET", "/wp-json/sccnc/v1/copilot/settings", nil, true)
+	// The site sends the field-name schema only when this version is outdated.
+	result, status, err := a.request("GET", "/wp-json/sccnc/v1/copilot/settings?schema="+url.QueryEscape(currentSchema().version), nil, true)
 	if status == 401 {
 		a.revoke()
 	}
@@ -364,6 +367,11 @@ func (a *Application) fetchSettings() error {
 	var cfg Settings
 	if e := json.Unmarshal(must(result, "position", "layout", "theme", "auto_fallback_theme", "tile_borders", "tile_positions", "overlay", "remote_mfd", "revision", "catalog", "background_opacity", "diagnostic_overlay", "diagnostic_mfd", "webrtc", "telemetry_sync"), &cfg); e != nil {
 		return e
+	}
+	// Field names from the official proto, served by the site. On any
+	// problem the last good schema (or the built-in one) stays active.
+	if err := a.applyRemoteSchema(result["telemetry_schema"], true); err != nil {
+		logLine("telemetry schema: " + err.Error())
 	}
 	var connectionDebug bool
 	_ = json.Unmarshal(result["connection_debug"], &connectionDebug)
@@ -658,7 +666,7 @@ func (a *Application) runGame() {
 			a.mu.RLock()
 			catalog := a.config.Settings.Catalog
 			a.mu.RUnlock()
-			metrics := session.messages.decodeMetrics(frame, catalog)
+			metrics := currentMessages().decodeMetrics(frame, catalog)
 			// Detect new protobuf tags and enum values without relying on the MFD.
 			a.observeCapabilities(frame, session)
 			a.mu.RLock()
@@ -666,7 +674,7 @@ func (a *Application) runGame() {
 			a.mu.RUnlock()
 			var chosenEntries []DiagnosticEntry
 			if len(selectedFields) != 0 {
-				parsed := session.messages.snapshot(frame)
+				parsed := currentMessages().snapshot(frame)
 				if parsed.Error == "" {
 					for _, entry := range parsed.Entries {
 						if selectedFields[entry.Path] && entry.Kind != "unknown" && entry.Kind != "object" {
@@ -937,7 +945,7 @@ func (a *Application) runSync() {
 				recordUploadState("waiting for channel-aware website")
 				continue
 			}
-			diagnostic := session.messages.snapshot(wire)
+			diagnostic := currentMessages().snapshot(wire)
 			attachDiagnosticMetricKeys(&diagnostic, cfg.Settings.Catalog)
 			recordUploadState("sending telemetry")
 			// Do not label a new game stream with the previous installation while

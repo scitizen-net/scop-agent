@@ -188,7 +188,7 @@ type frameDiscoveries struct {
 }
 
 func scanFrameCapabilities(data []byte) (frameDiscoveries, error) {
-	return telemetryMessages.scan(data)
+	return currentMessages().scan(data)
 }
 func (messages messageSchema) scan(data []byte) (frameDiscoveries, error) {
 	out := frameDiscoveries{}
@@ -272,7 +272,7 @@ func (messages messageSchema) scanMessageCapabilities(data []byte, name, prefix 
 			}
 			continue
 		}
-		if enum := diagnosticEnums[kind]; enum != nil {
+		if enum := currentEnums()[kind]; enum != nil {
 			val, _ := binary.Uvarint(raw)
 			if _, known := enum[val]; !known {
 				signed := strconv.FormatInt(int64(val), 10)
@@ -292,10 +292,7 @@ func (messages messageSchema) scanMessageCapabilities(data []byte, name, prefix 
 }
 
 func (a *Application) observeCapabilities(frame []byte, session ...*gameSession) {
-	messages := telemetryMessages
-	if len(session) > 0 {
-		messages = session[0].messages
-	}
+	messages := currentMessages()
 	obs, err := messages.scan(frame)
 	if err != nil {
 		logLine("game capability scan: " + err.Error())
