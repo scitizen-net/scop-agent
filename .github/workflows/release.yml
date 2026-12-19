@@ -7,6 +7,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Build only, do not publish (also rebuilds an existing version)
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -36,7 +41,7 @@ jobs:
           v=$(sed -n 's/^const appVersion = "\([0-9][0-9.]*\)".*/\1/p' language.go | head -n 1)
           [ -n "$v" ] || { echo "appVersion not found"; exit 1; }
           echo "version=$v" >> "$GITHUB_OUTPUT"
-          if gh release view "v$v" --repo "$REPO" >/dev/null 2>&1; then
+          if [ "${{ inputs.dry_run }}" != "true" ] && gh release view "v$v" --repo "$REPO" >/dev/null 2>&1; then
             echo "Release v$v already exists"
             echo "skip=1" >> "$GITHUB_OUTPUT"
           fi
@@ -58,7 +63,7 @@ jobs:
           sha256sum SCOPAgent.exe SCOPAgent.bin "SCOPAgent_${V}_Offline_Source.zip" > SHA256SUMS.txt
           cat SHA256SUMS.txt
       - name: Publish
-        if: steps.v.outputs.skip != '1'
+        if: steps.v.outputs.skip != '1' && inputs.dry_run != true
         env:
           V: ${{ steps.v.outputs.version }}
         run: |
