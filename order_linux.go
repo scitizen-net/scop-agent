@@ -1,0 +1,191 @@
+//go:build linux
+
+package main
+
+import (
+	"fmt"
+	"strings"
+	"time"
+	"unicode/utf8"
+)
+
+// In-game order plate on X11: a second override-redirect, click-through
+// window centred near the top of the game monitor.
+type xOrderPlate struct {
+	window, gc    uint32
+	ready, failed bool
+	visible       bool
+	layout        string
+	id            int64
+}
+
+const (
+	xOrderPad     = 16
+	xOrderBar     = 5
+	xOrderLine    = 16
+	xOrderOpacity = 88
+)
+
+func (ui *xOverlay) setupOrderWindow() error {
+	o := &ui.order
+	o.window, o.gc = ui.nextID(), ui.nextID()
+	create := make([]byte, 32)
+	xput32(create, 0, o.window)
+	xput32(create, 4, ui.screen.root)
+	xput16(create, 12, 600)
+	xput16(create, 14, 100)
+	xput16(create, 18, 1)               // InputOutput
+	xput32(create, 24, 1<<1|1<<9|1<<11) // bgPixel, overrideRedirect, eventMask
+	xput32(create, 28, ui.screen.color(20, 24, 29))
+	create = append(create, u32(1)...)
+	create = append(create, u32(1<<15)...) // Exposure
+	if err := ui.req(1, 0, create); err != nil {
+		return err
+	}
+	gc := make([]byte, 12)
+	xput32(gc, 0, o.gc)
+	xput32(gc, 4, o.window)
+	xput32(gc, 8, 1<<2|1<<14) // foreground and font
+	gc = append(gc, u32(ui.screen.color(241, 244, 248))...)
+	gc = append(gc, u32(ui.font)...)
+	if err := ui.req(55, 0, gc); err != nil {
+		return err
+	}
+	if ui.opacityAtom != 0 {
+		prop := make([]byte, 24)
+		xput32(prop, 0, o.window)
+		xput32(prop, 4, ui.opacityAtom)
+		xput32(prop, 8, 6) // CARDINAL
+		prop[12] = 32
+		xput32(prop, 16, 1)
+		xput32(prop, 20, xWindowOpacity(xOrderOpacity))
+		if err := ui.req(18, 0, prop); err != nil {
+			return err
+		}
+	}
+	// Empty input shape: the plate never takes a click from the game.
+	shape := make([]byte, 12)
+	shape[1] = 2 // ShapeInput
+	xput32(shape, 4, o.window)
+	if err := ui.req(ui.shapeOpcode, 1, shape); err != nil {
+		return err
+	}
+	o.ready = true
+	return nil
+}
+
+// wrapOrderText breaks text into at most maxLines lines of maxChars.
+func wrapOrderText(text string, maxChars, maxLines int) []string {
+	var lines []string
+	line := ""
+	for _, word := range strings.Fields(text) {
+		for utf8.RuneCountInString(word) > maxChars {
+			r := []rune(word)
+			if line != "" {
+				lines = append(lines, line)
+				line = ""
+			}
+			lines = append(lines, string(r[:maxChars]))
+			word = string(r[maxChars:])
+		}
+		switch {
+		case line == "":
+			line = word
+		case utf8.RuneCountInString(line)+1+utf8.RuneCountInString(word) <= maxChars:
+			line += " " + word
+		default:
+			lines = append(lines, line)
+			line = word
+		}
+	}
+	if line != "" {
+		lines = append(lines, line)
+	}
+	if len(lines) > maxLines {
+		lines = lines[:maxLines]
+		last := []rune(lines[maxLines-1])
+		if len(last) >= maxChars {
+			last = last[:maxChars-1]
+		}
+		lines[maxLines-1] = string(last) + "…"
+	}
+	return lines
+}
+
+func (ui *xOverlay) hideOrder() error {
+	if !ui.order.visible {
+		return nil
+	}
+	ui.order.visible = false
+	return ui.req(10, 0, u32(ui.order.window)) // UnmapWindow
+}
+
+func (ui *xOverlay) showOrder() error {
+	o := &ui.order
+	order, ok := currentOrder(time.Now())
+	_, _, status, _ := ui.app.renderSnapshot()
+	if !ok || status == gameOffline || (ui.focusKnown && !ui.gameFocused) {
+		return ui.hideOrder()
+	}
+	if o.failed {
+		return nil
+	}
+	if !o.ready {
+		if err := ui.setupOrderWindow(); err != nil {
+			o.failed = true
+			logLine("Linux orders: plate window unavailable: " + err.Error())
+			return nil
+		}
+	}
+	area := ui.monitorRect
+	if !area.valid() {
+		area = desktopRect{0, 0, ui.screen.width, ui.screen.height}
+	}
+	width := min(720, max(420, area.w/2), area.w-40)
+	chars := max(10, (width-2*xOrderPad-xOrderBar)/max(1, ui.fontWidth))
+	lines := wrapOrderText(order.Text, chars, 3)
+	height := xOrderPad + xOrderLine + 6 + len(lines)*xOrderLine + 8 + xOrderLine + xOrderPad - 4
+	x := area.x + (area.w-width)/2
+	y := area.y + area.h*18/100
+	layout := fmt.Sprintf("%d %d,%d %dx%d", order.ID, x, y, width, height)
+	if layout != o.layout {
+		req := make([]byte, 12)
+		xput32(req, 0, o.window)
+		xput16(req, 4, (1<<0)|(1<<1)|(1<<2)|(1<<3))
+		xput32(req, 8, uint32(x))
+		req = append(req, u32(uint32(y))...)
+		req = append(req, u32(uint32(width))...)
+		req = append(req, u32(uint32(height))...)
+		if err := ui.req(12, 0, req); err != nil {
+			return err
+		}
+		o.layout = layout
+	}
+	if !o.visible {
+		if err := ui.req(8, 0, u32(o.window)); err != nil { // MapWindow
+			return err
+		}
+		o.visible = true
+	}
+	raise := make([]byte, 12)
+	xput32(raise, 0, o.window)
+	xput16(raise, 4, 1<<6)
+	if err := ui.req(12, 0, raise); err != nil {
+		return err
+	}
+	accent := orderAccent(order.Kind)
+	p := &xPainter{ui: ui, color: ^uint32(0), win: o.window, gc: o.gc}
+	p.fill(0, 0, width, height, 20, 24, 29)
+	p.fill(0, 0, xOrderBar, height, accent[0], accent[1], accent[2])
+	left := xOrderBar + xOrderPad
+	baseline := xOrderPad + xOrderLine - 4
+	p.text(left, baseline, strings.ToUpper(order.Title), chars, accent[0], accent[1], accent[2])
+	baseline += xOrderLine + 6
+	for _, line := range lines {
+		p.text(left, baseline, line, chars, 241, 244, 248)
+		baseline += xOrderLine
+	}
+	baseline += 8
+	p.text(left, baseline, orderFooter(order), chars, 150, 160, 172)
+	return xWrite(ui.conn, p.data.Bytes())
+}

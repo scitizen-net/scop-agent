@@ -383,6 +383,7 @@ type windowsUI struct {
 	layeredFallback       bool
 	sparseAlpha           bool // Free tiles: only tile areas need alpha conversion.
 	themeState            overlayThemeState
+	orderPlate            windowsOrderPlate
 }
 
 func wstr(s string) *uint16    { return syscall.StringToUTF16Ptr(s) }
@@ -475,6 +476,7 @@ func proc(hwnd uintptr, message uint32, wparam, lparam uintptr) (result uintptr)
 		case wmTimer:
 			if hwnd == win.main && wparam == uiVisibilityTimer {
 				win.updateTrayHint()
+				win.refreshOrder()
 				_, inactive, _ := gameWindowState()
 				if !inactive {
 					win.bypassAutoHide = false
@@ -541,6 +543,10 @@ func proc(hwnd uintptr, message uint32, wparam, lparam uintptr) (result uintptr)
 				return 0
 			}
 		case wmPaint:
+			if hwnd != 0 && hwnd == win.orderPlate.window {
+				win.paintOrder()
+				return 0
+			}
 			if hwnd == win.overlay {
 				if !win.firstPaint {
 					logLine("overlay: first WM_PAINT received")
@@ -839,6 +845,7 @@ func overlayDesiredHeight(rows []MetricSpec) int32 {
 func (ui *windowsUI) refresh() {
 	ui.checkCapabilityNotification()
 	ui.checkUpdateNotification()
+	ui.refreshOrder()
 	if ui.overlay == 0 {
 		return
 	}
@@ -1403,6 +1410,7 @@ func runUI(a *Application) {
 		logLine(fmt.Sprintf("overlay: click-through desktop window created hwnd=0x%x", overlay))
 		logLine("overlay: per-pixel transparency enabled")
 	}
+	win.createOrderPlate(module, name)
 	a.mu.Lock()
 	a.notify = func() {
 		if win.refreshPending.CompareAndSwap(false, true) {
@@ -1453,6 +1461,7 @@ func runUI(a *Application) {
 		win.removeTray()
 	}
 	win.releaseSurface()
+	win.releaseOrderPlate()
 	if win.font != 0 {
 		deleteObject.Call(win.font)
 	}

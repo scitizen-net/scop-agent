@@ -235,6 +235,7 @@ func (a *Application) recordGameFrame(metrics map[string]interface{}) {
 	a.gameFrameAt = now
 	beep := false
 	if len(metrics) != 0 {
+		observeGunfire(metrics, now)
 		beep = a.observeOverlayEffectsLocked(metrics, now)
 		for key, val := range metrics {
 			a.metrics[key] = val
@@ -309,7 +310,7 @@ func (a *Application) request(method, path string, request interface{}, withToke
 	// Routine successful polling is useful only during connection debugging.
 	if !a.connectionDebug.Load() {
 		switch strings.SplitN(path, "?", 2)[0] {
-		case "/wp-json/sccnc/v1/copilot/settings", "/wp-json/sccnc/v1/copilot/presence", "/wp-json/sccnc/v1/copilot/command-next":
+		case "/wp-json/sccnc/v1/copilot/settings", "/wp-json/sccnc/v1/copilot/presence", "/wp-json/sccnc/v1/copilot/command-next", "/wp-json/sccnc/v1/copilot/orders":
 			quiet = true
 		}
 	}
@@ -960,6 +961,7 @@ func (a *Application) runSync() {
 			// Server retains original bytes in Redis to handle new fields later.
 			_, uploadCode, e := a.request("POST", "/wp-json/sccnc/v1/copilot/telemetry", map[string]interface{}{
 				"metrics": metrics, "collections": collections, "frame": base64.StdEncoding.EncodeToString(wire), "diagnostic": diagnostic,
+				"agent":        map[string]interface{}{"combat_fire": combatFire(time.Now())},
 				"game_version": install.Version, "game_build": install.Build, "game_channel": install.Channel,
 			}, true)
 			if uploadCode == 401 {
@@ -1078,6 +1080,8 @@ func main() {
 	go runWorker("sync", a.runSync)
 	// Isolate command execution from presence heartbeats and telemetry uploads.
 	go runWorker("commands", a.runCommandPoller)
+	// Ops Board orders shown in game (website 9.0.0+).
+	go runWorker("orders", a.runOrders)
 	logLine("app startup: starting non-blocking version check")
 	go runWorker("updates", a.runUpdateChecks)
 	if !a.dataSharingEnabled() {

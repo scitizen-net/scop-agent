@@ -68,6 +68,7 @@ type xOverlay struct {
 	opacityAtom                         uint32
 	lastOpacity                         int
 	themeState                          overlayThemeState
+	order                               xOrderPlate
 }
 
 func x16(b []byte, n int) uint16       { return binary.LittleEndian.Uint16(b[n : n+2]) }
@@ -507,6 +508,9 @@ func xOverlayHeight(rows []MetricSpec) int {
 	return height
 }
 func (ui *xOverlay) showFrame() error {
+	if err := ui.showOrder(); err != nil {
+		return err
+	}
 	settings, metrics, status, online := ui.app.renderSnapshot()
 	if err := ui.setOpacity(settings.BackgroundOpacity); err != nil {
 		return err
@@ -752,9 +756,17 @@ func (ui *xOverlay) raise() error {
 }
 
 type xPainter struct {
-	ui    *xOverlay
-	data  bytes.Buffer
-	color uint32
+	ui      *xOverlay
+	data    bytes.Buffer
+	color   uint32
+	win, gc uint32 // another window (order plate); zero = the overlay
+}
+
+func (p *xPainter) target() (uint32, uint32) {
+	if p.win != 0 {
+		return p.win, p.gc
+	}
+	return p.ui.window, p.ui.gc
 }
 
 func (p *xPainter) write(op, second byte, payload []byte) { p.data.Write(xReq(op, second, payload)) }
@@ -762,8 +774,9 @@ func (p *xPainter) setColor(pixel uint32) {
 	if pixel == p.color {
 		return
 	}
+	_, gc := p.target()
 	req := make([]byte, 12)
-	xput32(req, 0, p.ui.gc)
+	xput32(req, 0, gc)
 	xput32(req, 4, 1<<2)
 	xput32(req, 8, pixel)
 	p.write(56, 0, req)
@@ -774,9 +787,10 @@ func (p *xPainter) fill(x, y, w, h int, r, g, b byte) {
 		return
 	}
 	p.setColor(p.ui.screen.color(r, g, b))
+	win, gc := p.target()
 	req := make([]byte, 16)
-	xput32(req, 0, p.ui.window)
-	xput32(req, 4, p.ui.gc)
+	xput32(req, 0, win)
+	xput32(req, 4, gc)
 	xput16(req, 8, uint16(int16(x)))
 	xput16(req, 10, uint16(int16(y)))
 	xput16(req, 12, uint16(w))
@@ -812,9 +826,10 @@ func (p *xPainter) text(x, baseline int, s string, maxChars int, r, g, b byte) {
 		return
 	}
 	p.setColor(p.ui.screen.color(r, g, b))
+	win, gc := p.target()
 	payload := make([]byte, 12)
-	xput32(payload, 0, p.ui.window)
-	xput32(payload, 4, p.ui.gc)
+	xput32(payload, 0, win)
+	xput32(payload, 4, gc)
 	xput16(payload, 8, uint16(int16(x)))
 	xput16(payload, 10, uint16(int16(baseline)))
 	if p.ui.unicodeFont {
