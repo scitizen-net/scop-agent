@@ -1132,6 +1132,8 @@ func (ui *xOverlay) run(changed <-chan struct{}, quit <-chan struct{}) error {
 	defer ticker.Stop()
 	animations := time.NewTicker(140 * time.Millisecond)
 	defer animations.Stop()
+	orderFrames := time.NewTicker(50 * time.Millisecond) // order plate fold and Comm ticker
+	defer orderFrames.Stop()
 	if err := ui.showFrame(); err != nil {
 		return err
 	}
@@ -1186,6 +1188,12 @@ func (ui *xOverlay) run(changed <-chan struct{}, quit <-chan struct{}) error {
 							return err
 						}
 					}
+				}
+			}
+		case <-orderFrames.C:
+			if ui.orderNeedsFrame() {
+				if err := ui.showOrder(); err != nil {
+					return err
 				}
 			}
 		case <-ticker.C:

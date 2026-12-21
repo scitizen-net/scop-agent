@@ -10,13 +10,27 @@ import (
 )
 
 // In-game order plate: a separate click-through, top-most window centred
-// near the top of the game monitor, on a semi-transparent dark plate.
+// near the top of the game monitor, on a semi-transparent dark plate with
+// rounded corners. After 10 s it folds into the one-line Comm strip.
+var (
+	createRoundRectRgn     = gdi32.NewProc("CreateRoundRectRgn")
+	setWindowRgn           = user32.NewProc("SetWindowRgn")
+	createCompatibleBitmap = gdi32.NewProc("CreateCompatibleBitmap")
+	bitBlt                 = gdi32.NewProc("BitBlt")
+)
+
 const (
-	dtWordBreak     = 0x0010
-	dtCalcRect      = 0x0400
-	orderPad        = 22
-	orderAccentBar  = 6
-	orderPlateAlpha = 225
+	orderTickerTimer = 27186
+	orderTickerMs    = 33
+	orderCommWidth   = 560
+	orderCommHeight  = 40
+	orderRadius      = 12
+	srcCopy          = 0x00CC0020
+	dtWordBreak      = 0x0010
+	dtCalcRect       = 0x0400
+	orderPad         = 22
+	orderAccentBar   = 6
+	orderPlateAlpha  = 225
 )
 
 type windowsOrderPlate struct {
@@ -26,6 +40,7 @@ type windowsOrderPlate struct {
 	visible                   bool
 	width, height             int32
 	order                     gameOrder
+	folded, ticking           bool
 }
 
 func (ui *windowsUI) createOrderPlate(module uintptr, className *uint16) {
@@ -81,32 +96,115 @@ func (ui *windowsUI) refreshOrder() {
 			showWindow.Call(p.window, swHide)
 			p.visible = false
 		}
+		ui.setOrderTicker(false)
 		return
 	}
 	areaWidth := monitor.right - monitor.left
-	width := min(int32(720), max(int32(420), areaWidth/2))
-	if width > areaWidth-40 {
-		width = areaWidth - 40
-	}
-	inner := width - 2*orderPad - orderAccentBar
-	hdc, _, _ := getDC.Call(p.window)
-	textHeight, titleHeight, footHeight := int32(0), int32(34), int32(20)
-	if hdc != 0 {
-		if order.Text != "" {
-			textHeight = min(int32(84), measureText(hdc, p.textFont, order.Text, inner, dtWordBreak))
+	_, age, _ := currentOrderAge(time.Now())
+	folded := orderFolded(age)
+	var width, height int32
+	if folded {
+		width = min(int32(orderCommWidth), areaWidth-40)
+		height = orderCommHeight
+	} else {
+		width = min(int32(720), max(int32(420), areaWidth/2))
+		if width > areaWidth-40 {
+			width = areaWidth - 40
 		}
-		releaseDC.Call(p.window, hdc)
+		inner := width - 2*orderPad - orderAccentBar
+		hdc, _, _ := getDC.Call(p.window)
+		textHeight, titleHeight, footHeight := int32(0), int32(34), int32(20)
+		if hdc != 0 {
+			if order.Text != "" {
+				textHeight = min(int32(84), measureText(hdc, p.textFont, order.Text, inner, dtWordBreak))
+			}
+			releaseDC.Call(p.window, hdc)
+		}
+		height = orderPad + titleHeight + 6 + textHeight + 10 + footHeight + orderPad - 8
 	}
-	height := orderPad + titleHeight + 6 + textHeight + 10 + footHeight + orderPad - 8
 	x := monitor.left + (areaWidth-width)/2
 	y := monitor.top + (monitor.bottom-monitor.top)*18/100
-	changed := order.ID != p.shownID || width != p.width || height != p.height
-	p.order, p.width, p.height, p.shownID = order, width, height, order.ID
+	changed := order.ID != p.shownID || width != p.width || height != p.height || folded != p.folded
+	p.order, p.width, p.height, p.shownID, p.folded = order, width, height, order.ID, folded
 	if changed || !p.visible {
 		setWindowPos.Call(p.window, ^uintptr(0), uintptr(x), uintptr(y), uintptr(width), uintptr(height), 0x10|0x40) // NOACTIVATE|SHOWWINDOW
+		if changed {
+			radius := uintptr(2 * orderRadius)
+			if folded {
+				radius = uintptr(height / 2)
+			}
+			if rgn, _, _ := createRoundRectRgn.Call(0, 0, uintptr(width+1), uintptr(height+1), radius, radius); rgn != 0 {
+				setWindowRgn.Call(p.window, rgn, 1) // the system owns the region now
+			}
+		}
 		p.visible = true
-		invalidateRect.Call(p.window, 0, 1)
+		invalidateRect.Call(p.window, 0, 0)
 	}
+	ui.setOrderTicker(folded && ui.commTextOverflows())
+}
+
+// setOrderTicker repaints the Comm strip ~30 times a second while its text
+// runs; otherwise the 1 s UI timer is enough.
+func (ui *windowsUI) setOrderTicker(on bool) {
+	p := &ui.orderPlate
+	if on == p.ticking {
+		return
+	}
+	p.ticking = on
+	if on {
+		setTimer.Call(p.window, orderTickerTimer, orderTickerMs, 0)
+	} else {
+		killTimer.Call(p.window, orderTickerTimer)
+	}
+}
+
+// tickOrder: timer on the plate window while the Comm text runs.
+func (ui *windowsUI) tickOrder() {
+	if _, _, ok := currentOrderAge(time.Now()); !ok {
+		ui.refreshOrder()
+		return
+	}
+	invalidateRect.Call(ui.orderPlate.window, 0, 0)
+}
+
+func textWidth(hdc, font uintptr, value string) int32 {
+	utf16 := syscall.StringToUTF16(value)
+	if len(utf16) < 2 {
+		return 0
+	}
+	old, _, _ := selectObject.Call(hdc, font)
+	var sz winSize
+	getTextExtentPoint.Call(hdc, uintptr(unsafe.Pointer(&utf16[0])), uintptr(len(utf16)-1), uintptr(unsafe.Pointer(&sz)))
+	selectObject.Call(hdc, old)
+	return sz.cx
+}
+
+// commLayout: where the Comm strip's running text box starts and ends.
+func (ui *windowsUI) commLayout(hdc uintptr) (labelW, sourceW, boxLeft, boxRight, textW int32) {
+	p := &ui.orderPlate
+	labelW = textWidth(hdc, p.foot, orderCommLabel)
+	sourceW = 0
+	if src := orderSource(p.order); src != "" {
+		sourceW = textWidth(hdc, p.textFont, src+":")
+	}
+	boxLeft = orderAccentBar + 16 + labelW + 12
+	if sourceW > 0 {
+		boxLeft += sourceW + 8
+	}
+	boxRight = p.width - p.height/2
+	textW = textWidth(hdc, p.textFont, orderCommText(p.order))
+	return
+}
+
+func (ui *windowsUI) commTextOverflows() bool {
+	p := &ui.orderPlate
+	hdc, _, _ := getDC.Call(p.window)
+	if hdc == 0 {
+		return false
+	}
+	defer releaseDC.Call(p.window, hdc)
+	_, _, left, right, textW := ui.commLayout(hdc)
+	return orderTickerRuns(int(textW), int(right-left))
 }
 
 func (ui *windowsUI) paintOrder() {
@@ -117,11 +215,72 @@ func (ui *windowsUI) paintOrder() {
 		return
 	}
 	defer endPaint.Call(p.window, uintptr(unsafe.Pointer(&ps)))
+	// Draw off screen, then copy: the running Comm text must not flicker.
+	mem, _, _ := createCompatibleDC.Call(hdc)
+	bmp, _, _ := createCompatibleBitmap.Call(hdc, uintptr(p.width), uintptr(p.height))
+	if mem == 0 || bmp == 0 {
+		if bmp != 0 {
+			deleteObject.Call(bmp)
+		}
+		if mem != 0 {
+			deleteDC.Call(mem)
+		}
+		return
+	}
+	oldBmp, _, _ := selectObject.Call(mem, bmp)
+	if p.folded {
+		ui.drawComm(mem)
+	} else {
+		ui.drawPlate(mem)
+	}
+	bitBlt.Call(hdc, 0, 0, uintptr(p.width), uintptr(p.height), mem, 0, 0, srcCopy)
+	selectObject.Call(mem, oldBmp)
+	deleteObject.Call(bmp)
+	deleteDC.Call(mem)
+}
+
+// drawComm: COMM · source: text, the text running slowly when too long.
+func (ui *windowsUI) drawComm(hdc uintptr) {
+	p := &ui.orderPlate
+	o := p.order
+	accent := orderAccent(o.Kind)
+	_, age, _ := currentOrderAge(time.Now())
+	labelW, sourceW, boxLeft, boxRight, textW := ui.commLayout(hdc)
+	fillOverlayRect(hdc, winRect{0, 0, p.width, p.height}, rgb(20, 24, 29))
+	setBkMode.Call(hdc, 1)
+	old, _, _ := selectObject.Call(hdc, p.textFont)
+	offset := int32(orderTickerOffset(int(textW), int(boxRight-boxLeft), age-orderPlateFor))
+	setTextColor.Call(hdc, rgb(241, 244, 248))
+	text := orderCommText(o)
+	x := boxLeft - offset
+	textInRect(hdc, winRect{x, 0, x + textW + 4, p.height}, text, 0)
+	if offset > 0 {
+		x += textW + orderTickerGap
+		textInRect(hdc, winRect{x, 0, x + textW + 4, p.height}, text, 0)
+	}
+	// Cover the text that ran out of its box, then draw the fixed labels.
+	fillOverlayRect(hdc, winRect{0, 0, boxLeft, p.height}, rgb(20, 24, 29))
+	fillOverlayRect(hdc, winRect{boxRight, 0, p.width, p.height}, rgb(20, 24, 29))
+	fillOverlayRect(hdc, winRect{0, 0, orderAccentBar + p.height/2 - 8, p.height}, themeWin(accent))
+	left := int32(orderAccentBar + 16)
+	selectObject.Call(hdc, p.foot)
+	setTextColor.Call(hdc, rgb(150, 160, 172))
+	textInRect(hdc, winRect{left, 0, left + labelW + 2, p.height}, orderCommLabel, 0)
+	if sourceW > 0 {
+		left += labelW + 12
+		selectObject.Call(hdc, p.textFont)
+		setTextColor.Call(hdc, themeWin(accent))
+		textInRect(hdc, winRect{left, 0, left + sourceW + 2, p.height}, orderSource(o)+":", 0)
+	}
+	selectObject.Call(hdc, old)
+}
+
+func (ui *windowsUI) drawPlate(hdc uintptr) {
+	p := &ui.orderPlate
 	o := p.order
 	accent := orderAccent(o.Kind)
 	fillOverlayRect(hdc, winRect{0, 0, p.width, p.height}, rgb(20, 24, 29))
 	fillOverlayRect(hdc, winRect{0, 0, orderAccentBar, p.height}, themeWin(accent))
-	fillOverlayRect(hdc, winRect{orderAccentBar, 0, p.width, 1}, rgb(60, 66, 74))
 	setBkMode.Call(hdc, 1)
 	left := int32(orderAccentBar + orderPad)
 	right := p.width - orderPad

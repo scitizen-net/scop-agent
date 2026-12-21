@@ -474,6 +474,10 @@ func proc(hwnd uintptr, message uint32, wparam, lparam uintptr) (result uintptr)
 				return 0
 			}
 		case wmTimer:
+			if hwnd != 0 && hwnd == win.orderPlate.window && wparam == orderTickerTimer {
+				win.tickOrder()
+				return 0
+			}
 			if hwnd == win.main && wparam == uiVisibilityTimer {
 				win.updateTrayHint()
 				win.refreshOrder()

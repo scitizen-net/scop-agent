@@ -64,3 +64,43 @@ func TestOrdersKeepNewestAndExpire(t *testing.T) {
 		t.Fatal("an order already seen was shown again")
 	}
 }
+
+func TestOrderFoldsIntoCommStrip(t *testing.T) {
+	orderState.mu.Lock()
+	orderState.after, orderState.current = 0, nil
+	orderState.mu.Unlock()
+	now := time.Unix(3000, 0)
+	acceptOrders([]gameOrder{{ID: 9, Kind: "rally", Title: "Rally point", Text: "Lorville", From: "Zar", ExpiresIn: 60}}, now)
+	o, age, ok := currentOrderAge(now.Add(9 * time.Second))
+	if !ok || orderFolded(age) {
+		t.Fatal("plate folded before 10 s")
+	}
+	if _, age, _ = currentOrderAge(now.Add(10 * time.Second)); !orderFolded(age) {
+		t.Fatal("plate not folded after 10 s")
+	}
+	if orderSource(o) != "Zar" || orderCommText(o) != "Rally point · Lorville" {
+		t.Fatalf("comm line %q %q", orderSource(o), orderCommText(o))
+	}
+	if got := orderCommText(gameOrder{Kind: "custom", Title: "Message", Text: "Regroup"}); got != "Regroup" {
+		t.Fatalf("custom comm text %q", got)
+	}
+	if got := orderSource(gameOrder{Operation: "Hyperion"}); got != "Hyperion" {
+		t.Fatalf("source fallback %q", got)
+	}
+}
+
+func TestCommTickerRunsSlowlyOnlyForLongText(t *testing.T) {
+	if orderTickerOffset(300, 400, time.Minute) != 0 || orderTickerRuns(300, 400) {
+		t.Fatal("short text must stand still")
+	}
+	if orderTickerOffset(800, 400, time.Second) != 0 {
+		t.Fatal("long text must wait before running")
+	}
+	if got := orderTickerOffset(800, 400, orderTickerPause+time.Second); got != 40 {
+		t.Fatalf("offset after 1 s = %d, want 40 px", got)
+	}
+	cycle := 800 + orderTickerGap
+	if got := orderTickerOffset(800, 400, orderTickerPause+time.Duration(float64(cycle)/orderTickerSpeed*float64(time.Second))); got != 0 {
+		t.Fatalf("ticker did not wrap, offset %d", got)
+	}
+}

@@ -10,7 +10,9 @@ import (
 
 // Ops Board orders (site 9.0.0+): the website queues short orders for the
 // players of an operation; the agent shows the newest one in game as a plate
-// over the game for about a minute. Polling is separate from game commands,
+// over the game for 10 seconds, then folds it into a narrow "Comm" strip
+// (source: text, a slow ticker when the text is longer than the strip) until
+// the order expires, about a minute after it arrived. Polling is separate from game commands,
 // so orders also reach players who never enabled Game Telemetry Actions.
 //
 // "Opened fire": the agent sees every game frame, the website only a snapshot
@@ -22,6 +24,11 @@ const (
 	orderPollInterval  = 3 * time.Second
 	orderPollOldSite   = 60 * time.Second
 	orderShowFor       = 60 * time.Second
+	orderPlateFor      = 10 * time.Second
+	orderTickerSpeed   = 40.0 // pixels per second
+	orderTickerPause   = 2 * time.Second
+	orderTickerGap     = 80
+	orderCommLabel     = "COMM"
 	fireCombatAfter    = 10 * time.Second
 	fireResetAfter     = 60 * time.Second
 	fireLongestFrame   = time.Second
@@ -41,6 +48,7 @@ type gameOrder struct {
 
 type shownOrder struct {
 	order gameOrder
+	since time.Time
 	until time.Time
 }
 
@@ -60,6 +68,55 @@ func currentOrder(now time.Time) (gameOrder, bool) {
 	}
 	return orderState.current.order, true
 }
+
+// currentOrderAge is the order to draw now and how long it has been shown.
+func currentOrderAge(now time.Time) (gameOrder, time.Duration, bool) {
+	orderState.mu.Lock()
+	defer orderState.mu.Unlock()
+	if orderState.current == nil || !now.Before(orderState.current.until) {
+		orderState.current = nil
+		return gameOrder{}, 0, false
+	}
+	return orderState.current.order, now.Sub(orderState.current.since), true
+}
+
+// orderFolded: after 10 s the plate becomes the Comm strip.
+func orderFolded(age time.Duration) bool { return age >= orderPlateFor }
+
+// orderSource: who the order is from (author, else the operation).
+func orderSource(o gameOrder) string {
+	if o.From != "" {
+		return o.From
+	}
+	return o.Operation
+}
+
+// orderCommText: the order in one line for the Comm strip. Custom messages
+// show their text only; preset orders show their name and any detail.
+func orderCommText(o gameOrder) string {
+	switch {
+	case o.Text == "":
+		return o.Title
+	case o.Kind == "custom" || o.Title == "":
+		return o.Text
+	default:
+		return o.Title + " · " + o.Text
+	}
+}
+
+// orderTickerOffset: how far the Comm text has scrolled left, in pixels.
+// Text that fits does not move; longer text waits 2 s, then runs slowly and
+// starts again after a gap.
+func orderTickerOffset(textWidth, boxWidth int, folded time.Duration) int {
+	if textWidth <= boxWidth || folded <= orderTickerPause {
+		return 0
+	}
+	cycle := textWidth + orderTickerGap
+	return int((folded-orderTickerPause).Seconds()*orderTickerSpeed) % cycle
+}
+
+// orderTickerRuns reports whether the strip needs frequent repaints.
+func orderTickerRuns(textWidth, boxWidth int) bool { return textWidth > boxWidth }
 
 func cleanOrderText(s string, limit int) string {
 	s = strings.Map(func(r rune) rune {
@@ -95,7 +152,7 @@ func acceptOrders(list []gameOrder, now time.Time) bool {
 		if o.ExpiresIn > 0 && time.Duration(o.ExpiresIn)*time.Second < show {
 			show = time.Duration(o.ExpiresIn) * time.Second
 		}
-		orderState.current = &shownOrder{order: o, until: now.Add(show)}
+		orderState.current = &shownOrder{order: o, since: now, until: now.Add(show)}
 		shown = true
 	}
 	return shown
