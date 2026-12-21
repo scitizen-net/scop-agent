@@ -197,8 +197,9 @@ func (ui *xOverlay) showOrder() error {
 	} else {
 		width = min(720, max(420, area.w/2), area.w-40)
 		chars = max(10, (width-2*xOrderPad-xOrderBar)/max(1, ui.fontWidth))
-		lines = wrapOrderText(order.Text, chars, 3)
-		height = xOrderPad + xOrderLine + 6 + len(lines)*xOrderLine + 8 + xOrderLine + xOrderPad - 4
+		_, _, message := orderPlateLines(order)
+		lines = wrapOrderText(message, chars, 2)
+		height = xOrderPad + xOrderLine + 6 + max(1, len(lines))*xOrderLine + xOrderPad - 2
 	}
 	x := area.x + (area.w-width)/2
 	y := area.y + area.h*18/100
@@ -249,14 +250,20 @@ func (ui *xOverlay) showOrder() error {
 	p.fill(0, 0, xOrderBar, height, accent[0], accent[1], accent[2])
 	left := xOrderBar + xOrderPad
 	baseline := xOrderPad + xOrderLine - 4
-	p.text(left, baseline, strings.ToUpper(order.Title), chars, accent[0], accent[1], accent[2])
+	role, nick, _ := orderPlateLines(order)
+	hx := left
+	if role != "" {
+		p.text(hx, baseline, role, chars, 150, 160, 172)
+		hx += (utf8.RuneCountInString(role) + 2) * max(1, ui.fontWidth)
+	}
+	if nick != "" {
+		p.text(hx, baseline, nick, max(0, chars-(hx-left)/max(1, ui.fontWidth)), accent[0], accent[1], accent[2])
+	}
 	baseline += xOrderLine + 6
 	for _, line := range lines {
 		p.text(left, baseline, line, chars, 241, 244, 248)
 		baseline += xOrderLine
 	}
-	baseline += 8
-	p.text(left, baseline, orderFooter(order), chars, 150, 160, 172)
 	return xWrite(ui.conn, p.data.Bytes())
 }
 

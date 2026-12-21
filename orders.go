@@ -42,6 +42,7 @@ type gameOrder struct {
 	Title     string `json:"title"`
 	Text      string `json:"text"`
 	From      string `json:"from"`
+	Role      string `json:"role"`
 	Operation string `json:"operation"`
 	ExpiresIn int    `json:"expires_in"`
 }
@@ -144,6 +145,7 @@ func acceptOrders(list []gameOrder, now time.Time) bool {
 		o.Title = cleanOrderText(o.Title, orderTitleMaxRunes)
 		o.Text = cleanOrderText(o.Text, orderTextMaxRunes)
 		o.From = cleanOrderText(o.From, 40)
+		o.Role = cleanOrderText(o.Role, 40)
 		o.Operation = cleanOrderText(o.Operation, 60)
 		if o.Title == "" && o.Text == "" {
 			continue
@@ -247,14 +249,8 @@ func orderAccent(kind string) [3]byte {
 	}
 }
 
-// orderFooter: operation and sender under the order text.
-func orderFooter(o gameOrder) string {
-	switch {
-	case o.Operation != "" && o.From != "":
-		return o.Operation + " · " + o.From
-	case o.Operation != "":
-		return o.Operation
-	default:
-		return o.From
-	}
+// orderPlateLines: the order plate shows the sender's role and nick on top,
+// then the message (at most two lines).
+func orderPlateLines(o gameOrder) (role, nick, message string) {
+	return strings.ToUpper(o.Role), orderSource(o), orderCommText(o)
 }

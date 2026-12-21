@@ -20,17 +20,19 @@ var (
 )
 
 const (
-	orderTickerTimer = 27186
-	orderTickerMs    = 33
-	orderCommWidth   = 560
-	orderCommHeight  = 40
-	orderRadius      = 12
-	srcCopy          = 0x00CC0020
-	dtWordBreak      = 0x0010
-	dtCalcRect       = 0x0400
-	orderPad         = 22
-	orderAccentBar   = 6
-	orderPlateAlpha  = 225
+	orderTickerTimer  = 27186
+	orderTickerMs     = 33
+	orderCommWidth    = 560
+	orderCommHeight   = 40
+	orderRadius       = 12
+	orderHeaderHeight = 26
+	orderMessageMax   = 68 // two lines of the message font
+	srcCopy           = 0x00CC0020
+	dtWordBreak       = 0x0010
+	dtCalcRect        = 0x0400
+	orderPad          = 22
+	orderAccentBar    = 6
+	orderPlateAlpha   = 225
 )
 
 type windowsOrderPlate struct {
@@ -112,15 +114,14 @@ func (ui *windowsUI) refreshOrder() {
 			width = areaWidth - 40
 		}
 		inner := width - 2*orderPad - orderAccentBar
+		_, _, message := orderPlateLines(order)
 		hdc, _, _ := getDC.Call(p.window)
-		textHeight, titleHeight, footHeight := int32(0), int32(34), int32(20)
+		messageHeight := int32(34)
 		if hdc != 0 {
-			if order.Text != "" {
-				textHeight = min(int32(84), measureText(hdc, p.textFont, order.Text, inner, dtWordBreak))
-			}
+			messageHeight = max(int32(34), min(int32(orderMessageMax), measureText(hdc, p.titleFont, message, inner, dtWordBreak)))
 			releaseDC.Call(p.window, hdc)
 		}
-		height = orderPad + titleHeight + 6 + textHeight + 10 + footHeight + orderPad - 8
+		height = orderPad + orderHeaderHeight + 4 + messageHeight + orderPad - 6
 	}
 	x := monitor.left + (areaWidth-width)/2
 	y := monitor.top + (monitor.bottom-monitor.top)*18/100
@@ -279,30 +280,36 @@ func (ui *windowsUI) drawPlate(hdc uintptr) {
 	p := &ui.orderPlate
 	o := p.order
 	accent := orderAccent(o.Kind)
+	role, nick, message := orderPlateLines(o)
 	fillOverlayRect(hdc, winRect{0, 0, p.width, p.height}, rgb(20, 24, 29))
 	fillOverlayRect(hdc, winRect{0, 0, orderAccentBar, p.height}, themeWin(accent))
 	setBkMode.Call(hdc, 1)
 	left := int32(orderAccentBar + orderPad)
 	right := p.width - orderPad
 	y := int32(orderPad - 6)
-	old, _, _ := selectObject.Call(hdc, p.titleFont)
-	setTextColor.Call(hdc, themeWin(accent))
-	textInRect(hdc, winRect{left, y, right, y + 34}, o.Title, 0)
-	y += 34 + 6
-	if o.Text != "" {
+	// Role and nick of the sender.
+	old, _, _ := selectObject.Call(hdc, p.foot)
+	x := left
+	if role != "" {
+		setTextColor.Call(hdc, rgb(150, 160, 172))
+		w := textWidth(hdc, p.foot, role)
+		textInRect(hdc, winRect{x, y, min(right, x+w+2), y + orderHeaderHeight}, role, 0)
+		x += w + 10
+	}
+	if nick != "" && x < right {
 		selectObject.Call(hdc, p.textFont)
+		setTextColor.Call(hdc, themeWin(accent))
+		textInRect(hdc, winRect{x, y, right, y + orderHeaderHeight}, nick, 0)
+	}
+	y += orderHeaderHeight + 4
+	// The message, at most two lines.
+	if message != "" {
+		selectObject.Call(hdc, p.titleFont)
 		setTextColor.Call(hdc, rgb(241, 244, 248))
-		h := min(int32(84), measureText(hdc, p.textFont, o.Text, right-left, dtWordBreak))
-		utf16 := syscall.StringToUTF16(o.Text)
+		h := max(int32(34), min(int32(orderMessageMax), measureText(hdc, p.titleFont, message, right-left, dtWordBreak)))
+		utf16 := syscall.StringToUTF16(message)
 		r := winRect{left, y, right, y + h}
 		drawText.Call(hdc, uintptr(unsafe.Pointer(&utf16[0])), uintptr(len(utf16)-1), uintptr(unsafe.Pointer(&r)), dtWordBreak|dtNoPrefix|dtEndEllipsis)
-		y += h
-	}
-	y += 10
-	if foot := orderFooter(o); foot != "" {
-		selectObject.Call(hdc, p.foot)
-		setTextColor.Call(hdc, rgb(150, 160, 172))
-		textInRect(hdc, winRect{left, y, right, y + 20}, foot, 0)
 	}
 	selectObject.Call(hdc, old)
 }
