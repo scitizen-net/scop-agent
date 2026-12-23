@@ -217,8 +217,9 @@ type winTile struct {
 	key  string
 	rect winRect
 }
+// "Hide overlay" lasts until the agent is restarted and is not saved: a saved
+// one left players without an overlay after an update, with no visible reason.
 type localUIState struct {
-	ManualHidden   bool `json:"manual_hidden"`
 	HideOnMinimize bool `json:"hide_when_minimized"`
 }
 
@@ -241,7 +242,6 @@ func (ui *windowsUI) loadLocalState() {
 	}
 	var state localUIState
 	if json.Unmarshal(b, &state) == nil {
-		ui.manualHidden = state.ManualHidden
 		ui.hideOnMinimize = state.HideOnMinimize
 	}
 }
@@ -250,7 +250,7 @@ func (ui *windowsUI) saveLocalState() {
 	if path == "" {
 		return
 	}
-	b, _ := json.Marshal(localUIState{ui.manualHidden, ui.hideOnMinimize})
+	b, _ := json.Marshal(localUIState{ui.hideOnMinimize})
 	if e := os.WriteFile(path, b, 0600); e != nil {
 		logLine("overlay: settings save failed: " + e.Error())
 	}
