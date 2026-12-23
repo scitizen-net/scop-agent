@@ -1,3 +1,3 @@
-- Game Telemetry is off in the game? The agent now shows over the game where to turn it on: Options → Comms, FOIP, VR & Head Tracking → Game Telemetry → Yes. The hint goes away by itself when telemetry works, the overlay appears, and a short hint says where the settings are: scop.scitizen.net/agent.
-- Started the agent without the game? A tray notification asks you to start Star Citizen.
-- New agent versions are checked every hour, so the update notification comes sooner.
+- Windows: the overlay always comes up when the agent starts. "Hide overlay" now lasts until you exit the agent; before, the overlay stayed hidden after a restart or an update.
+
+New in 0.12.0: hints over the game and in the tray when the game is not running or Game Telemetry is off, and an hourly check for new versions.
