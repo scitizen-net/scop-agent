@@ -217,6 +217,7 @@ type winTile struct {
 	key  string
 	rect winRect
 }
+
 // "Hide overlay" lasts until the agent is restarted and is not saved: a saved
 // one left players without an overlay after an update, with no visible reason.
 type localUIState struct {
