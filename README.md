@@ -33,6 +33,7 @@ The second screen works only when game data sharing is on (see [Your data](#your
 ## Tips
 
 - The overlay works best when the game runs in windowed or borderless mode.
+- Press **Ctrl+Alt+Home** in the game to show or hide the overlay. You can change the key or turn it off on the SCOP Agent page, in **Settings**.
 - To move the tiles, choose **Edit tiles** in the tray menu and drag them on the screen.
 - When a new version is out, SCOP Agent tells you in the tray menu. Choose it there to download the new version.
 

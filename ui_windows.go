@@ -385,6 +385,8 @@ type windowsUI struct {
 	sparseAlpha           bool // Free tiles: only tile areas need alpha conversion.
 	themeState            overlayThemeState
 	orderPlate            windowsOrderPlate
+	hotkey                string // the site setting last applied
+	hotkeySynced          bool
 }
 
 func wstr(s string) *uint16    { return syscall.StringToUTF16Ptr(s) }
@@ -416,6 +418,10 @@ func proc(hwnd uintptr, message uint32, wparam, lparam uintptr) (result uintptr)
 				win.toggleOverlay()
 				return 0
 			}
+		case wmHotkey:
+			logLine("overlay: toggled by key")
+			win.toggleOverlay()
+			return 0
 		case wmRefresh:
 			win.refreshPending.Store(false)
 			win.refresh()
@@ -597,9 +603,9 @@ func (ui *windowsUI) popup() {
 		connection = ui.app.tr("connection_online")
 	}
 	appendMenu.Call(menu, mfDisabled, 0, uintptr(unsafe.Pointer(wstr(connection))))
-	label := ui.app.tr("show")
-	if ui.visible {
-		label = ui.app.tr("hide")
+	label, key := ui.app.overlayMenuItem(ui.visible)
+	if key != "" {
+		label += "\t" + key // Windows puts it in the menu's shortcut column
 	}
 	appendMenu.Call(menu, 0, menuOpen, uintptr(unsafe.Pointer(wstr(label))))
 	checked := uintptr(0)
@@ -862,6 +868,7 @@ func overlayDesiredHeight(rows []MetricSpec) int32 {
 	return height
 }
 func (ui *windowsUI) refresh() {
+	ui.syncHotkey()
 	ui.checkCapabilityNotification()
 	ui.checkGameOfflineNotification()
 	ui.checkUpdateNotification()

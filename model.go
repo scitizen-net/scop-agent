@@ -205,6 +205,7 @@ type Settings struct {
 	AutoFallbackTheme string               `json:"auto_fallback_theme"`
 	TileBorders       bool                 `json:"tile_borders"`
 	BackgroundOpacity int                  `json:"background_opacity"`
+	OverlayHotkey     string               `json:"overlay_hotkey"`
 	TilePositions     map[string]TilePoint `json:"tile_positions"`
 	Overlay           map[string]bool      `json:"overlay"`
 	RemoteMFD         bool                 `json:"remote_mfd"`

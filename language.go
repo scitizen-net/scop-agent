@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-const appVersion = "0.12.1"
+const appVersion = "0.13.0"
 
 // Locale is a desktop-only setting. Never write it to WordPress preferences:
 // older companion releases must continue using the same remote settings format.

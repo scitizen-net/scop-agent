@@ -293,10 +293,11 @@ func (t *linuxTray) menuNames(id int32) []string {
 			return []string{v}
 		}
 	case 1:
-		if t.hidden.Load() {
-			return []string{t.app.tr("show")}
+		label, key := t.app.overlayMenuItem(!t.hidden.Load())
+		if key != "" {
+			label += " (" + key + ")"
 		}
-		return []string{t.app.tr("hide")}
+		return []string{label}
 	case 2:
 		return []string{t.app.tr("open_site")}
 	case 4:

@@ -102,10 +102,11 @@ type Application struct {
 	language                   string
 	newVersion                 string
 	telemetryHint              telemetryHintState
+	activeHotkey               string // the overlay key while the desktop grants it
 }
 
 func defaultSettings() Settings {
-	return Settings{Position: "top-right", Layout: "stacked", Theme: "classic", AutoFallbackTheme: "classic", TileBorders: true, BackgroundOpacity: 50, TilePositions: map[string]TilePoint{}, RemoteMFD: true, WebRTC: true, TelemetrySync: true, Revision: 1, Catalog: defaultCatalog(), Overlay: map[string]bool{
+	return Settings{Position: "top-right", Layout: "stacked", Theme: "classic", AutoFallbackTheme: "classic", TileBorders: true, BackgroundOpacity: 50, OverlayHotkey: defaultOverlayHotkey, TilePositions: map[string]TilePoint{}, RemoteMFD: true, WebRTC: true, TelemetrySync: true, Revision: 1, Catalog: defaultCatalog(), Overlay: map[string]bool{
 		"uec_balance": true, "health": true, "hunger": true, "thirst": true,
 		"body_temperature": true, "external_temperature": true, "breathable_atmosphere": true,
 		"ship_class": true, "hydrogen_fuel": true, "speed": true, "boost": true,
@@ -368,7 +369,7 @@ func (a *Application) fetchSettings() error {
 		return err
 	}
 	var cfg Settings
-	if e := json.Unmarshal(must(result, "position", "layout", "theme", "auto_fallback_theme", "tile_borders", "tile_positions", "overlay", "remote_mfd", "revision", "catalog", "background_opacity", "diagnostic_overlay", "diagnostic_mfd", "webrtc", "telemetry_sync"), &cfg); e != nil {
+	if e := json.Unmarshal(must(result, "position", "layout", "theme", "auto_fallback_theme", "tile_borders", "tile_positions", "overlay", "remote_mfd", "revision", "catalog", "background_opacity", "overlay_hotkey", "diagnostic_overlay", "diagnostic_mfd", "webrtc", "telemetry_sync"), &cfg); e != nil {
 		return e
 	}
 	// Field names from the official proto, served by the site. On any
@@ -400,6 +401,13 @@ func (a *Application) fetchSettings() error {
 		cfg.BackgroundOpacity = 50
 	} else if cfg.BackgroundOpacity < 0 || cfg.BackgroundOpacity > 100 {
 		return errors.New("invalid background opacity")
+	}
+	// An empty value is the player's choice to have no key; a site that does
+	// not know the setting omits it.
+	if _, ok := result["overlay_hotkey"]; !ok {
+		cfg.OverlayHotkey = defaultOverlayHotkey
+	} else if _, ok := parseHotkey(cfg.OverlayHotkey); !ok {
+		cfg.OverlayHotkey = ""
 	}
 	// Older site versions do not send these new preferences.
 	if _, ok := result["tile_borders"]; !ok {

@@ -69,6 +69,12 @@ type xOverlay struct {
 	lastOpacity                         int
 	themeState                          overlayThemeState
 	order                               xOrderPlate
+	keyCodes                            map[uint32]byte
+	hotkey                              string // the site setting last applied
+	hotkeySynced                        bool
+	hotkeyCode                          byte
+	keyReleased                         uint32
+	toggle, hotkeyChanged               func()
 }
 
 func x16(b []byte, n int) uint16       { return binary.LittleEndian.Uint16(b[n : n+2]) }
@@ -473,6 +479,9 @@ func newXOverlay(a *Application) (*xOverlay, error) {
 		conn.Close()
 		return nil, err
 	}
+	if err := ui.loadKeyCodes(); err != nil {
+		logLine("overlay key unavailable: " + err.Error())
+	}
 	if err := conn.SetDeadline(time.Time{}); err != nil {
 		conn.Close()
 		return nil, err
@@ -508,6 +517,9 @@ func xOverlayHeight(rows []MetricSpec) int {
 	return height
 }
 func (ui *xOverlay) showFrame() error {
+	if err := ui.syncHotkey(); err != nil {
+		return err
+	}
 	if err := ui.showOrder(); err != nil {
 		return err
 	}
@@ -1102,12 +1114,20 @@ func (ui *xOverlay) run(changed <-chan struct{}, quit <-chan struct{}) error {
 	errs := make(chan error, 1)
 	events := make(chan [32]byte, 64)
 	saved := make(chan error, 1)
+	refused := make(chan struct{}, 1)
 	go func() {
 		for {
 			header := make([]byte, 32)
 			if _, err := io.ReadFull(ui.conn, header); err != nil {
 				errs <- err
 				return
+			}
+			if header[0] == 0 && header[10] == xGrabKey {
+				select {
+				case refused <- struct{}{}:
+				default:
+				}
+				continue
 			}
 			if header[0] == 0 {
 				errs <- fmt.Errorf("X11 server protocol error %d (request opcode %d)", header[1], header[10])
@@ -1157,8 +1177,14 @@ func (ui *xOverlay) run(changed <-chan struct{}, quit <-chan struct{}) error {
 			if e := ui.showFrame(); e != nil {
 				return e
 			}
+		case <-refused:
+			ui.hotkeyRefused()
 		case ev := <-events:
 			code := ev[0] & 0x7f
+			if code == 2 || code == 3 {
+				ui.onKey(ev)
+				continue
+			}
 			if code == 12 && ui.visible {
 				if err := ui.showFrame(); err != nil {
 					return err
