@@ -1,6 +1,6 @@
 # Building SCOP Agent
 
-Download the [source archive](https://github.com/scitizen-net/scop-agent/releases/download/v0.11.0/SCOPAgent_0.11.0_Offline_Source.zip) or clone this repository, then run:
+Download the [source archive](https://github.com/scitizen-net/scop-agent/releases/download/v0.12.0/SCOPAgent_0.12.0_Offline_Source.zip) or clone this repository, then run:
 
 ```sh
 sh ./build-release.sh ./dist

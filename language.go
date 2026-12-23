@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-const appVersion = "0.11.0"
+const appVersion = "0.12.0"
 
 // Locale is a desktop-only setting. Never write it to WordPress preferences:
 // older companion releases must continue using the same remote settings format.
@@ -21,6 +21,8 @@ var trayTranslations = map[string]map[string]string{
 		"waiting_game":  "Waiting for game telemetry",
 		"no_catalog":    "Telemetry connected · actions unavailable",
 		"game_ready":    "Game telemetry connected",
+		"offline_title": "Telemetry unavailable", "offline_body": "Start Star Citizen.",
+		"settings_hint": "For settings, visit scop.scitizen.net/agent",
 
 		"connection_online": "Online", "connection_offline": "Offline", "webrtc_toggle": "Direct connection (WebRTC)", "share_data": "Share game data with SCOP",
 		"character": "Character", "ship": "Ship", "actions": "Actions", "main_menu": "MAIN MENU", "no_metrics": "IN GAME - NO METRICS", "game_offline": "GAME OFFLINE", "more": "+%d more (site settings)", "Safe": "Safe", "Safe (Breathable)": "Safe", "Dangerous": "Dangerous", "Retracted": "Retracted", "Deployed": "Deployed", "Deploying": "Deploying", "Not supported": "Not supported", "ON": "ON", "OFF": "OFF", "Opened": "Opened", "Closed": "Closed", "Unlocked": "Unlocked", "Locked": "Locked", "Retracting": "Retracting", "NAV": "NAV", "SCM": "SCM", "Stealth": "Stealth", "Nominal": "Nominal", "Minor flashing": "Minor flashing", "Minor alert": "Minor alert", "Major flashing": "Major flashing", "Major alert": "Major alert",
@@ -60,6 +62,8 @@ var trayTranslations = map[string]map[string]string{
 		"waiting_game":  "Ожидание телеметрии игры",
 		"no_catalog":    "Телеметрия подключена · команды недоступны",
 		"game_ready":    "Телеметрия игры подключена",
+		"offline_title": "Телеметрия недоступна", "offline_body": "Запустите Star Citizen.",
+		"settings_hint": "Для настроек зайдите на scop.scitizen.net/agent",
 
 		"connection_online": "Онлайн", "connection_offline": "Офлайн", "webrtc_toggle": "Прямое соединение (WebRTC)", "share_data": "Делиться игровыми данными с SCOP",
 		"character": "Персонаж", "ship": "Корабль", "actions": "Действия", "main_menu": "ГЛАВНОЕ МЕНЮ", "no_metrics": "В ИГРЕ — НЕТ ДАННЫХ", "game_offline": "ИГРА НЕ ЗАПУЩЕНА", "more": "+%d ещё (настройки сайта)", "Safe": "Безопасная", "Safe (Breathable)": "Безопасная", "Dangerous": "Опасная", "Retracted": "Убрано", "Deployed": "Выпущено", "Deploying": "Выпускается", "Not supported": "Не поддерживается", "ON": "ВКЛ", "OFF": "ВЫКЛ", "Opened": "Открыты", "Closed": "Закрыты", "Unlocked": "Разблокированы", "Locked": "Заперты", "Retracting": "Убирается", "NAV": "NAV", "SCM": "SCM", "Stealth": "Скрытность", "Nominal": "Норма", "Minor flashing": "Незначительный (мигает)", "Minor alert": "Незначительный", "Major flashing": "Серьёзный (мигает)", "Major alert": "Серьёзный",
@@ -99,6 +103,8 @@ var trayTranslations = map[string]map[string]string{
 		"waiting_game":  "Очікування телеметрії гри",
 		"no_catalog":    "Телеметрію підключено · команди недоступні",
 		"game_ready":    "Телеметрію гри підключено",
+		"offline_title": "Телеметрія недоступна", "offline_body": "Запустіть Star Citizen.",
+		"settings_hint": "Для налаштувань зайдіть на scop.scitizen.net/agent",
 
 		"connection_online": "Онлайн", "connection_offline": "Офлайн", "webrtc_toggle": "Пряме з’єднання (WebRTC)", "share_data": "Ділитися ігровими даними з SCOP",
 		"character": "Персонаж", "ship": "Корабель", "actions": "Дії", "main_menu": "ГОЛОВНЕ МЕНЮ", "no_metrics": "У ГРІ — НЕМАЄ ДАНИХ", "game_offline": "ГРА НЕ ЗАПУЩЕНА", "more": "+%d ще (налаштування сайту)", "Safe": "Безпечна", "Safe (Breathable)": "Безпечна", "Dangerous": "Небезпечна", "Retracted": "Прибрано", "Deployed": "Випущено", "Deploying": "Випускається", "Not supported": "Не підтримується", "ON": "УВІМК", "OFF": "ВИМК", "Opened": "Відчинені", "Closed": "Зачинені", "Unlocked": "Розблоковані", "Locked": "Замкнені", "Retracting": "Прибирається", "NAV": "NAV", "SCM": "SCM", "Stealth": "Прихованість", "Nominal": "Норма", "Minor flashing": "Незначний (блимає)", "Minor alert": "Незначний", "Major flashing": "Серйозний (блимає)", "Major alert": "Серйозний",

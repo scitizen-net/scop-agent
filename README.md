@@ -18,7 +18,7 @@ On Linux, make the file executable first: `chmod +x SCOPAgent.bin`.
 
 ## Connect to the game
 
-In Star Citizen, open **Options → Comms, FOIP, VR & Head Tracking** and set **Game Telemetry** to **Yes**.
+In Star Citizen, open **Options → Comms, FOIP, VR & Head Tracking** and set **Game Telemetry** to **Yes**. Until you do, SCOP Agent shows this path over the game.
 
 That's it. SCOP Agent finds the game's passphrase by itself, also after you create a new one. If the tray ever says the passphrase is missing or rejected, click **Game Telemetry Passphrase** in that menu to copy it and choose **Paste game passphrase** in the SCOP tray menu. On Linux, pasting needs `xclip`, `xsel` or `wl-paste`.
 

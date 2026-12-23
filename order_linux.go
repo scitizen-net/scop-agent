@@ -64,9 +64,21 @@ func (ui *xOverlay) shapeOrder(w, h, r int) error {
 	return ui.req(ui.shapeOpcode, 1, req)
 }
 
+// currentPlate is the order or hint to draw now, if the game is on screen.
+func (ui *xOverlay) currentPlate() (gameOrder, time.Duration, bool) {
+	if ui.focusKnown && !ui.gameFocused {
+		return gameOrder{}, 0, false
+	}
+	order, age, ok := ui.app.currentPlate(time.Now(), ui.hidden == nil || !ui.hidden.Load())
+	if ok && !isHint(order) && ui.app.gameStatus() == gameOffline {
+		return gameOrder{}, 0, false
+	}
+	return order, age, ok
+}
+
 // orderNeedsFrame: the plate must appear, go, fold, or its Comm text runs.
 func (ui *xOverlay) orderNeedsFrame() bool {
-	_, age, ok := currentOrderAge(time.Now())
+	_, age, ok := ui.currentPlate()
 	o := &ui.order
 	return ok != o.visible || (ok && (orderFolded(age) != o.folded || o.ticking))
 }
@@ -167,9 +179,8 @@ func (ui *xOverlay) hideOrder() error {
 
 func (ui *xOverlay) showOrder() error {
 	o := &ui.order
-	order, ok := currentOrder(time.Now())
-	_, _, status, _ := ui.app.renderSnapshot()
-	if !ok || status == gameOffline || (ui.focusKnown && !ui.gameFocused) {
+	order, age, ok := ui.currentPlate()
+	if !ok {
 		return ui.hideOrder()
 	}
 	if o.failed {
@@ -186,7 +197,6 @@ func (ui *xOverlay) showOrder() error {
 	if !area.valid() {
 		area = desktopRect{0, 0, ui.screen.width, ui.screen.height}
 	}
-	_, age, _ := currentOrderAge(time.Now())
 	folded := orderFolded(age)
 	var width, height, chars int
 	var lines []string
@@ -202,7 +212,7 @@ func (ui *xOverlay) showOrder() error {
 		height = xOrderPad + xOrderLine + 6 + max(1, len(lines))*xOrderLine + xOrderPad - 2
 	}
 	x := area.x + (area.w-width)/2
-	y := area.y + area.h*18/100
+	y := area.y + area.h*plateTopPercent(order)/100
 	layout := fmt.Sprintf("%d %v %d,%d %dx%d", order.ID, folded, x, y, width, height)
 	if layout != o.layout {
 		req := make([]byte, 12)

@@ -138,12 +138,12 @@ func (a *Application) checkForUpdates() error {
 	return nil
 }
 func (a *Application) runUpdateChecks() {
-	// Check once on launch, then only twice daily. Network errors are
+	// Check once on launch, then every hour. Network errors are
 	// non-fatal and the previous known available version stays visible.
 	if err := a.checkForUpdates(); err != nil {
 		logLine("version check: " + err.Error())
 	}
-	ticker := time.NewTicker(12 * time.Hour)
+	ticker := time.NewTicker(time.Hour)
 	defer ticker.Stop()
 	for range ticker.C {
 		if err := a.checkForUpdates(); err != nil {

@@ -1,3 +1,3 @@
-- In-game orders: the order plate has rounded corners and shows the sender's role and nick (operation, fleet or crew commander) above the message in up to two lines; the plate shows for 10 seconds, then folds into a narrow COMM strip over the game: who sent it and the order text. Text longer than the strip runs slowly as a ticker. The strip stays until the order expires (about a minute).
-
-Requires SCCNC 9.0.0 on the site for orders (the sender's role needs SCCNC 9.1.0); with an older site the agent works as before.
+- Game Telemetry is off in the game? The agent now shows over the game where to turn it on: Options → Comms, FOIP, VR & Head Tracking → Game Telemetry → Yes. The hint goes away by itself when telemetry works, the overlay appears, and a short hint says where the settings are: scop.scitizen.net/agent.
+- Started the agent without the game? A tray notification asks you to start Star Citizen.
+- New agent versions are checked every hour, so the update notification comes sooner.

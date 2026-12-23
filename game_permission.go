@@ -10,12 +10,13 @@ import (
 	"time"
 )
 
-// gameProfile holds the two things the agent reads from the game's own
-// profile: whether Game Telemetry Actions is on, and the telemetry passphrase
-// the game saved. Never copy the profile into logs or site settings.
+// gameProfile holds what the agent reads from the game's own profile: whether
+// Game Telemetry and its Actions are on, and the telemetry passphrase the game
+// saved. Never copy the profile into logs or site settings.
 type gameProfile struct {
-	actions    bool
-	passphrase string
+	actions      bool
+	telemetryOff bool // false also when the profile could not be read
+	passphrase   string
 }
 
 // profileFile returns the newest default profile of the installation,
@@ -82,7 +83,7 @@ func readGameProfile(g gameInstallation) gameProfile {
 	if err != nil {
 		return gameProfile{}
 	}
-	return gameProfile{actions: actionFlags(bytes.NewReader(data)), passphrase: profilePassphrase(bytes.NewReader(data))}
+	return gameProfile{actions: actionFlags(bytes.NewReader(data)), telemetryOff: telemetryIsOff(bytes.NewReader(data)), passphrase: profilePassphrase(bytes.NewReader(data))}
 }
 func gameAllowsActions(g gameInstallation) bool { return readGameProfile(g).actions }
 
@@ -122,6 +123,27 @@ func profilePassphrase(r io.Reader) string {
 			depth--
 		}
 	}
+}
+
+// telemetryIsOff reports a complete profile without GameTelemetryEnabled=1.
+// A broken or half-written profile says nothing, so it is not "off".
+func telemetryIsOff(r io.Reader) bool {
+	var profile struct {
+		XMLName xml.Name `xml:"Attributes"`
+		Attrs   []struct {
+			Name  string `xml:"name,attr"`
+			Value string `xml:"value,attr"`
+		} `xml:"Attr"`
+	}
+	if xml.NewDecoder(r).Decode(&profile) != nil {
+		return false
+	}
+	for _, attr := range profile.Attrs {
+		if attr.Name == "GameTelemetryEnabled" && attr.Value == "1" {
+			return false
+		}
+	}
+	return true
 }
 func actionFlags(r io.Reader) bool {
 	d := xml.NewDecoder(r)

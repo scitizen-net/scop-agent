@@ -38,7 +38,6 @@ const (
 type windowsOrderPlate struct {
 	window                    uintptr
 	titleFont, textFont, foot uintptr
-	shownID                   int64
 	visible                   bool
 	width, height             int32
 	order                     gameOrder
@@ -85,14 +84,15 @@ func measureText(hdc, font uintptr, value string, width int32, flags uintptr) in
 }
 
 // refreshOrder shows, moves or hides the plate. Orders show while the game
-// window is on screen, whatever the metric overlay's own visibility.
+// window is on screen, whatever the metric overlay's own visibility; hints
+// (telemetry_hint.go) also respect "Hide overlay".
 func (ui *windowsUI) refreshOrder() {
 	p := &ui.orderPlate
 	if p.window == 0 {
 		return
 	}
-	order, ok := currentOrder(time.Now())
 	found, inactive, monitor := gameWindowState()
+	order, age, ok := ui.app.currentPlate(time.Now(), found && !inactive && !ui.manualHidden)
 	if !ok || !found || inactive || monitor.right <= monitor.left {
 		if p.visible {
 			showWindow.Call(p.window, swHide)
@@ -102,7 +102,6 @@ func (ui *windowsUI) refreshOrder() {
 		return
 	}
 	areaWidth := monitor.right - monitor.left
-	_, age, _ := currentOrderAge(time.Now())
 	folded := orderFolded(age)
 	var width, height int32
 	if folded {
@@ -124,9 +123,9 @@ func (ui *windowsUI) refreshOrder() {
 		height = orderPad + orderHeaderHeight + 4 + messageHeight + orderPad - 6
 	}
 	x := monitor.left + (areaWidth-width)/2
-	y := monitor.top + (monitor.bottom-monitor.top)*18/100
-	changed := order.ID != p.shownID || width != p.width || height != p.height || folded != p.folded
-	p.order, p.width, p.height, p.shownID, p.folded = order, width, height, order.ID, folded
+	y := monitor.top + (monitor.bottom-monitor.top)*int32(plateTopPercent(order))/100
+	changed := order != p.order || width != p.width || height != p.height || folded != p.folded
+	p.order, p.width, p.height, p.folded = order, width, height, folded
 	if changed || !p.visible {
 		setWindowPos.Call(p.window, ^uintptr(0), uintptr(x), uintptr(y), uintptr(width), uintptr(height), 0x10|0x40) // NOACTIVATE|SHOWWINDOW
 		if changed {

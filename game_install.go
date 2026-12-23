@@ -223,6 +223,7 @@ func (a *Application) runGameDetection() {
 		}
 		permissionChanged := allowed != a.gameActionsAllowed
 		a.setGamePermissionLocked(allowed)
+		a.telemetryHint.observeGameLocked(g.Executable != "", profile.telemetryOff)
 		a.mu.Unlock()
 		if permissionChanged && !changed {
 			a.update()

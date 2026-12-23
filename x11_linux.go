@@ -806,6 +806,9 @@ func xText(s string, maxChars int) []byte {
 		if r == '—' || r == '–' {
 			r = '-'
 		}
+		if r == '→' {
+			r = '>'
+		}
 		if r < 32 || r > 255 {
 			r = '?'
 		}

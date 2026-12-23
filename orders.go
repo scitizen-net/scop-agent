@@ -244,6 +244,10 @@ func orderAccent(kind string) [3]byte {
 		return [3]byte{240, 190, 90}
 	case "hold":
 		return [3]byte{79, 163, 224}
+	case hintKindTurnOn:
+		return [3]byte{240, 190, 90}
+	case hintKindConnected:
+		return [3]byte{92, 200, 130}
 	default:
 		return [3]byte{212, 175, 90}
 	}

@@ -123,29 +123,16 @@ func (t *linuxTray) menuChanged() {
 		_ = d.signal(trayMenuPath, trayMenuInterface, "LayoutUpdated", "ui", b.data)
 	}
 }
-func (t *linuxTray) sendUpdateNotification(d *dbusConnection, version string) error {
+func (t *linuxTray) sendNotification(d *dbusConnection, title, body string) error {
 	b := &dbusEncoder{}
 	b.str("SCOP Agent") // application name
 	b.u32(0)            // replacement id
 	b.str("")           // icon name (the tray already provides the icon)
-	b.str(t.app.tr("update_title"))
-	b.str(fmt.Sprintf(t.app.tr("update_body"), version))
+	b.str(title)
+	b.str(body)
 	b.array(4, func(*dbusEncoder) {}) // actions
 	b.array(8, func(*dbusEncoder) {}) // hints
 	b.i32(10000)                      // milliseconds
-	_, err := d.call("org.freedesktop.Notifications", "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "Notify", "susssasa{sv}i", b.data)
-	return err
-}
-func (t *linuxTray) sendCapabilityNotification(d *dbusConnection, actions, dataCount int) error {
-	b := &dbusEncoder{}
-	b.str("SCOP Agent")
-	b.u32(0)
-	b.str("")
-	b.str(t.app.tr("capability_title"))
-	b.str(fmt.Sprintf(t.app.tr("capability_body"), actions, dataCount))
-	b.array(4, func(*dbusEncoder) {})
-	b.array(8, func(*dbusEncoder) {})
-	b.i32(10000)
 	_, err := d.call("org.freedesktop.Notifications", "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "Notify", "susssasa{sv}i", b.data)
 	return err
 }
@@ -798,13 +785,21 @@ func (t *linuxTray) run(stop <-chan struct{}) {
 					actions, fields, enums, pending := t.app.capabilityAlertCounts()
 					if pending && (t.lastCapabilityAttempt.IsZero() || time.Since(t.lastCapabilityAttempt) >= time.Minute) {
 						t.lastCapabilityAttempt = time.Now()
-						if err := t.sendCapabilityNotification(d, actions, fields+enums); err == nil {
+						if err := t.sendNotification(d, t.app.tr("capability_title"), fmt.Sprintf(t.app.tr("capability_body"), actions, fields+enums)); err == nil {
 							t.app.markCapabilityNotified()
 							t.lastCapabilityFailure = ""
 							logLine("Linux tray: new game capability notification displayed")
 						} else if err.Error() != t.lastCapabilityFailure {
 							t.lastCapabilityFailure = err.Error()
 							logLine("Linux tray: capability notification unavailable: " + err.Error())
+						}
+					}
+					if t.app.gameOfflineNoticePending() {
+						t.app.markGameOfflineNotified() // one try: a missed notice is not worth repeating
+						if err := t.sendNotification(d, t.app.tr("offline_title"), t.app.tr("offline_body")); err != nil {
+							logLine("Linux tray: game offline notification unavailable: " + err.Error())
+						} else {
+							logLine("Linux tray: game offline notification shown")
 						}
 					}
 					hint := t.app.connectionHint()
@@ -824,7 +819,7 @@ func (t *linuxTray) run(stop <-chan struct{}) {
 					}
 					if latest != "" && latest != t.shownUpdate && time.Since(t.lastUpdateAttempt) >= time.Minute && (t.lastCapabilityAttempt.IsZero() || time.Since(t.lastCapabilityAttempt) >= 15*time.Second) {
 						t.lastUpdateAttempt = time.Now()
-						if err := t.sendUpdateNotification(d, latest); err == nil {
+						if err := t.sendNotification(d, t.app.tr("update_title"), fmt.Sprintf(t.app.tr("update_body"), latest)); err == nil {
 							t.shownUpdate = latest
 							t.lastUpdateFailure = ""
 							logLine("Linux tray: update notification shown for " + latest)

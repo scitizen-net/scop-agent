@@ -657,43 +657,57 @@ func (ui *windowsUI) popup() {
 	destroyMenu.Call(menu) // releases owned submenus too
 	logLine("tray: context menu closed")
 }
+
+// balloon shows a tray notification; icon is NIIF_INFO (1) or NIIF_WARNING (2).
+func (ui *windowsUI) balloon(icon uint32, title, body string) error {
+	var data notifyData
+	data.size = uint32(unsafe.Sizeof(data))
+	data.hwnd, data.uid, data.flags = ui.main, 1, 0x10 // NIF_INFO
+	data.infoFlags = icon
+	copy(data.title[:], syscall.StringToUTF16(title))
+	copy(data.info[:], syscall.StringToUTF16(body))
+	if ok, _, err := notifyIcon.Call(1, uintptr(unsafe.Pointer(&data))); ok == 0 {
+		return err
+	}
+	return nil
+}
 func (ui *windowsUI) checkCapabilityNotification() {
 	actions, fields, enums, pending := ui.app.capabilityAlertCounts()
 	if !pending || !ui.trayAdded || (!ui.lastGameNoticeAttempt.IsZero() && time.Since(ui.lastGameNoticeAttempt) < time.Minute) {
 		return
 	}
 	ui.lastGameNoticeAttempt = time.Now()
-	var data notifyData
-	data.size = uint32(unsafe.Sizeof(data))
-	data.hwnd, data.uid, data.flags = ui.main, 1, 0x10 // NIF_INFO
-	data.infoFlags = 2                                 // NIIF_WARNING
-	copy(data.title[:], syscall.StringToUTF16(ui.app.tr("capability_title")))
-	copy(data.info[:], syscall.StringToUTF16(fmt.Sprintf(ui.app.tr("capability_body"), actions, fields+enums)))
-	if ok, _, err := notifyIcon.Call(1, uintptr(unsafe.Pointer(&data))); ok != 0 {
-		ui.app.markCapabilityNotified()
-		ui.lastGameNotice = time.Now()
-		logLine("tray: new game capability notification displayed")
-	} else {
+	if err := ui.balloon(2, ui.app.tr("capability_title"), fmt.Sprintf(ui.app.tr("capability_body"), actions, fields+enums)); err != nil {
 		logLine("tray: new game capability notification failed: " + err.Error())
+		return
 	}
+	ui.app.markCapabilityNotified()
+	ui.lastGameNotice = time.Now()
+	logLine("tray: new game capability notification displayed")
+}
+func (ui *windowsUI) checkGameOfflineNotification() {
+	if !ui.trayAdded || !ui.app.gameOfflineNoticePending() {
+		return
+	}
+	ui.app.markGameOfflineNotified() // one try: a missed notice is not worth repeating
+	if err := ui.balloon(1, ui.app.tr("offline_title"), ui.app.tr("offline_body")); err != nil {
+		logLine("tray: game offline notification failed: " + err.Error())
+		return
+	}
+	ui.lastGameNotice = time.Now()
+	logLine("tray: game offline notification shown")
 }
 func (ui *windowsUI) checkUpdateNotification() {
 	latest := ui.app.updateVersion()
 	if latest == "" || latest == ui.notifiedVersion || !ui.trayAdded || (!ui.lastGameNotice.IsZero() && time.Since(ui.lastGameNotice) < 15*time.Second) {
 		return
 	}
-	var data notifyData
-	data.size = uint32(unsafe.Sizeof(data))
-	data.hwnd, data.uid, data.flags = ui.main, 1, 0x10 // NIF_INFO
-	data.infoFlags = 1                                 // NIIF_INFO, no custom icon
-	copy(data.title[:], syscall.StringToUTF16(ui.app.tr("update_title")))
-	copy(data.info[:], syscall.StringToUTF16(fmt.Sprintf(ui.app.tr("update_body"), latest)))
-	if ok, _, err := notifyIcon.Call(1, uintptr(unsafe.Pointer(&data))); ok != 0 {
-		ui.notifiedVersion = latest
-		logLine("tray: update notification shown for " + latest)
-	} else {
+	if err := ui.balloon(1, ui.app.tr("update_title"), fmt.Sprintf(ui.app.tr("update_body"), latest)); err != nil {
 		logLine("tray: update notification failed: " + err.Error())
+		return
 	}
+	ui.notifiedVersion = latest
+	logLine("tray: update notification shown for " + latest)
 }
 func (ui *windowsUI) notifyTray() {
 	if ui.main == 0 || ui.icon == 0 {
@@ -848,6 +862,7 @@ func overlayDesiredHeight(rows []MetricSpec) int32 {
 }
 func (ui *windowsUI) refresh() {
 	ui.checkCapabilityNotification()
+	ui.checkGameOfflineNotification()
 	ui.checkUpdateNotification()
 	ui.refreshOrder()
 	if ui.overlay == 0 {

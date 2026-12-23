@@ -101,6 +101,7 @@ type Application struct {
 	dataSharing                dataSharingState
 	language                   string
 	newVersion                 string
+	telemetryHint              telemetryHintState
 }
 
 func defaultSettings() Settings {
@@ -145,6 +146,7 @@ func newApp() *Application {
 	}
 	a.loadLanguage()
 	a.loadDataSharing()
+	a.loadTelemetryHint()
 	a.loadCachedSchema()
 	a.gamePassphrase = a.loadPassphrase()
 	logLine(fmt.Sprintf("startup: saved game passphrase=%t", a.gamePassphrase != ""))
