@@ -39,8 +39,22 @@ func validateGameCommand(cmd PendingGameCommand, now time.Time) error {
 
 type gameActionStatusError struct{ Code uint64 }
 
+// TriggerGameActionStatus names from the official api.proto.
+var gameActionStatusNames = map[uint64]string{
+	2: "UNKNOWN_ACTION",
+	3: "MAP_INACTIVE",
+	4: "RATE_LIMITED",
+	5: "FAILED",
+	6: "HOLD_NOT_ALLOWED",
+	7: "FILTERED",
+}
+
 func (e gameActionStatusError) Error() string {
-	return fmt.Sprintf("game refused action (status=%d)", e.Code)
+	name := gameActionStatusNames[e.Code]
+	if name == "" {
+		name = "UNSPECIFIED"
+	}
+	return fmt.Sprintf("game refused action (status=%d %s)", e.Code, name)
 }
 
 // A separate, single-use native gRPC unary call. Never accept a command from

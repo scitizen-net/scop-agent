@@ -109,3 +109,17 @@ func TestGameUnaryGRPCResponseAndRejection(t *testing.T) {
 		}
 	}
 }
+
+func TestGameActionStatusErrorNamesTheReason(t *testing.T) {
+	for code, want := range map[uint64]string{
+		0:  "game refused action (status=0 UNSPECIFIED)",
+		3:  "game refused action (status=3 MAP_INACTIVE)",
+		4:  "game refused action (status=4 RATE_LIMITED)",
+		7:  "game refused action (status=7 FILTERED)",
+		99: "game refused action (status=99 UNSPECIFIED)",
+	} {
+		if got := (gameActionStatusError{Code: code}).Error(); got != want {
+			t.Errorf("status %d: got %q, want %q", code, got, want)
+		}
+	}
+}

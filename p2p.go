@@ -268,13 +268,15 @@ func (a *Application) executeP2PCommand(request PendingGameCommand, active func(
 		validateGameCommand(request, now) != nil || !a.p2pCommands.reserve(request.ID, now) ||
 		a.gameStatus() != gameInGame || !a.actionsReady() ||
 		!a.masterModeActionAllowed(request.ActionName) || now.Sub(a.lastGameCommandAt) < time.Second {
+		logLine(fmt.Sprintf("P2P command: agent did not send %q to the game", request.ActionName))
 		return "rejected"
 	}
 	a.lastGameCommandAt = now
 	if err := trigger(request); err != nil {
-		logLine("P2P command: game rejected " + request.ActionName)
+		logLine("P2P command: game did not accept " + request.ActionName + ": " + err.Error())
 		return "failed"
 	}
+	logLine("P2P command: game accepted " + request.ActionName)
 	return "ok"
 }
 
