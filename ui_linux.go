@@ -68,8 +68,9 @@ func runUI(a *Application) {
 		overlay.hidden = &hidden
 		overlay.editing = &editing
 		if tray != nil {
-			overlay.toggle = func() { tray.toggleOverlay(hidden.Load()) }
-			overlay.hotkeyChanged = tray.menuChanged
+			overlay.hotkey.open = tray.openKeyWindow
+			overlay.hotkey.toggle = func() { tray.toggleOverlay(hidden.Load()) }
+			overlay.hotkey.changed = tray.menuChanged
 		}
 		logLine("Linux overlay: X11 window initialized; dynamic cards; click-through enabled when X Shape is supported")
 		err = overlay.run(changed, quit)

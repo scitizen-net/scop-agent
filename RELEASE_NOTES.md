@@ -1,2 +1,3 @@
-- Show or hide the overlay with **Ctrl+Alt+Home**, right in the game. The key is written next to "Hide overlay" in the tray menu.
-- Change the key or turn it off on the [SCOP Agent page](https://scop.scitizen.net/agent/), Settings tab.
+- The key that shows or hides the overlay is now **Alt+Home**, without Ctrl: in the game, Ctrl makes the ship strafe down.
+- You choose the key in the agent itself: tray menu, **Overlay key**, **Change…**, then press any key or combination. The same menu turns it off. The site is no longer needed for this.
+- A key you had already chosen on the SCOP Agent page is kept.

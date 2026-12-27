@@ -115,6 +115,11 @@ const (
 	menuLanguageRU    = 1012
 	menuLanguageUK    = 1013
 
+	windowClassName = "ScopAgentWindow"
+
+	menuKeyChange = 1018
+	menuKeyOff    = 1019
+
 	menuWebRTC    = 1015
 	menuPaste     = 1016
 	menuShareData = 1017
@@ -385,8 +390,7 @@ type windowsUI struct {
 	sparseAlpha           bool // Free tiles: only tile areas need alpha conversion.
 	themeState            overlayThemeState
 	orderPlate            windowsOrderPlate
-	hotkey                string // the site setting last applied
-	hotkeySynced          bool
+	hotkey                windowsHotkeyUI
 }
 
 func wstr(s string) *uint16    { return syscall.StringToUTF16Ptr(s) }
@@ -419,9 +423,15 @@ func proc(hwnd uintptr, message uint32, wparam, lparam uintptr) (result uintptr)
 				return 0
 			}
 		case wmHotkey:
-			logLine("overlay: toggled by key")
-			win.toggleOverlay()
+			win.onHotkey()
 			return 0
+		case wmKeyDown, wmSysKeyDown, wmKeyUp, wmSysKeyUp:
+			if hwnd != 0 && hwnd == win.hotkey.window {
+				if message == wmKeyDown || message == wmSysKeyDown {
+					win.onHotkeyWindowKey(wparam, lparam)
+				}
+				return 0 // Alt+F4, Alt+Space and F10 are keys here, not commands
+			}
 		case wmRefresh:
 			win.refreshPending.Store(false)
 			win.refresh()
@@ -430,6 +440,12 @@ func proc(hwnd uintptr, message uint32, wparam, lparam uintptr) (result uintptr)
 			switch wparam & 0xffff {
 			case menuOpen:
 				win.toggleOverlay()
+				return 0
+			case menuKeyChange:
+				win.openHotkeyWindow()
+				return 0
+			case menuKeyOff:
+				win.turnOffHotkey()
 				return 0
 			case menuAutoHide:
 				win.hideOnMinimize = !win.hideOnMinimize
@@ -517,6 +533,10 @@ func proc(hwnd uintptr, message uint32, wparam, lparam uintptr) (result uintptr)
 				return 0
 			}
 		case wmClose:
+			if hwnd != 0 && hwnd == win.hotkey.window {
+				win.cancelHotkeyWindow()
+				return 0
+			}
 			if hwnd == win.main {
 				logLine("ui: WM_CLOSE on hidden tray owner ignored; Exit is in tray menu")
 				return 0
@@ -554,6 +574,10 @@ func proc(hwnd uintptr, message uint32, wparam, lparam uintptr) (result uintptr)
 				return 0
 			}
 		case wmPaint:
+			if hwnd != 0 && hwnd == win.hotkey.window {
+				win.paintHotkeyWindow()
+				return 0
+			}
 			if hwnd != 0 && hwnd == win.orderPlate.window {
 				win.paintOrder()
 				return 0
@@ -608,6 +632,13 @@ func (ui *windowsUI) popup() {
 		label += "\t" + key // Windows puts it in the menu's shortcut column
 	}
 	appendMenu.Call(menu, 0, menuOpen, uintptr(unsafe.Pointer(wstr(label))))
+	if sub, _, _ := createMenu.Call(); sub != 0 {
+		appendMenu.Call(sub, 0, menuKeyChange, uintptr(unsafe.Pointer(wstr(ui.app.tr("key_change")))))
+		if ui.app.savedOverlayHotkey() != "" {
+			appendMenu.Call(sub, 0, menuKeyOff, uintptr(unsafe.Pointer(wstr(ui.app.tr("key_off")))))
+		}
+		appendMenu.Call(menu, mfPopup, sub, uintptr(unsafe.Pointer(wstr(ui.app.hotkeyMenuLabel()))))
+	}
 	checked := uintptr(0)
 	if ui.hideOnMinimize {
 		checked = mfChecked
@@ -868,7 +899,6 @@ func overlayDesiredHeight(rows []MetricSpec) int32 {
 	return height
 }
 func (ui *windowsUI) refresh() {
-	ui.syncHotkey()
 	ui.checkCapabilityNotification()
 	ui.checkGameOfflineNotification()
 	ui.checkUpdateNotification()
@@ -1383,7 +1413,7 @@ func runUI(a *Application) {
 	win = &windowsUI{app: a}
 	win.loadLocalState()
 	module, _, _ := getModule.Call(0)
-	name := wstr("ScopAgentWindow")
+	name := wstr(windowClassName)
 	callback := syscall.NewCallback(proc)
 	cls := winClass{size: uint32(unsafe.Sizeof(winClass{})), wndProc: callback, instance: module, name: name}
 	registered, _, classErr := registerClass.Call(uintptr(unsafe.Pointer(&cls)))
@@ -1438,6 +1468,7 @@ func runUI(a *Application) {
 		logLine("overlay: per-pixel transparency enabled")
 	}
 	win.createOrderPlate(module, name)
+	win.applyHotkey(a.savedOverlayHotkey())
 	a.mu.Lock()
 	a.notify = func() {
 		if win.refreshPending.CompareAndSwap(false, true) {

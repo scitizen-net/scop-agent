@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-const appVersion = "0.13.0"
+const appVersion = "0.14.0"
 
 // Locale is a desktop-only setting. Never write it to WordPress preferences:
 // older companion releases must continue using the same remote settings format.
@@ -23,6 +23,16 @@ var trayTranslations = map[string]map[string]string{
 		"game_ready":    "Game telemetry connected",
 		"offline_title": "Telemetry unavailable", "offline_body": "Start Star Citizen.",
 		"settings_hint": "For settings, visit scop.scitizen.net/agent",
+
+		"key_menu":   "Overlay key: %s",
+		"key_none":   "off",
+		"key_taken":  "%s (unavailable)",
+		"key_change": "Change…",
+		"key_off":    "Turn off",
+		"key_press":  "Press a key for the overlay",
+		"key_cancel": "Esc: cancel",
+		"key_busy":   "%s is used by another program",
+		"key_again":  "Press another key. Esc: cancel",
 
 		"connection_online": "Online", "connection_offline": "Offline", "webrtc_toggle": "Direct connection (WebRTC)", "share_data": "Share game data with SCOP",
 		"character": "Character", "ship": "Ship", "actions": "Actions", "main_menu": "MAIN MENU", "no_metrics": "IN GAME - NO METRICS", "game_offline": "GAME OFFLINE", "more": "+%d more (site settings)", "Safe": "Safe", "Safe (Breathable)": "Safe", "Dangerous": "Dangerous", "Retracted": "Retracted", "Deployed": "Deployed", "Deploying": "Deploying", "Not supported": "Not supported", "ON": "ON", "OFF": "OFF", "Opened": "Opened", "Closed": "Closed", "Unlocked": "Unlocked", "Locked": "Locked", "Retracting": "Retracting", "NAV": "NAV", "SCM": "SCM", "Stealth": "Stealth", "Nominal": "Nominal", "Minor flashing": "Minor flashing", "Minor alert": "Minor alert", "Major flashing": "Major flashing", "Major alert": "Major alert",
@@ -65,6 +75,16 @@ var trayTranslations = map[string]map[string]string{
 		"offline_title": "Телеметрия недоступна", "offline_body": "Запустите Star Citizen.",
 		"settings_hint": "Для настроек зайдите на scop.scitizen.net/agent",
 
+		"key_menu":   "Клавиша оверлея: %s",
+		"key_none":   "отключена",
+		"key_taken":  "%s (недоступна)",
+		"key_change": "Изменить…",
+		"key_off":    "Отключить",
+		"key_press":  "Нажмите клавишу для оверлея",
+		"key_cancel": "Esc: отмена",
+		"key_busy":   "%s занята другой программой",
+		"key_again":  "Нажмите другую клавишу. Esc: отмена",
+
 		"connection_online": "Онлайн", "connection_offline": "Офлайн", "webrtc_toggle": "Прямое соединение (WebRTC)", "share_data": "Делиться игровыми данными с SCOP",
 		"character": "Персонаж", "ship": "Корабль", "actions": "Действия", "main_menu": "ГЛАВНОЕ МЕНЮ", "no_metrics": "В ИГРЕ — НЕТ ДАННЫХ", "game_offline": "ИГРА НЕ ЗАПУЩЕНА", "more": "+%d ещё (настройки сайта)", "Safe": "Безопасная", "Safe (Breathable)": "Безопасная", "Dangerous": "Опасная", "Retracted": "Убрано", "Deployed": "Выпущено", "Deploying": "Выпускается", "Not supported": "Не поддерживается", "ON": "ВКЛ", "OFF": "ВЫКЛ", "Opened": "Открыты", "Closed": "Закрыты", "Unlocked": "Разблокированы", "Locked": "Заперты", "Retracting": "Убирается", "NAV": "NAV", "SCM": "SCM", "Stealth": "Скрытность", "Nominal": "Норма", "Minor flashing": "Незначительный (мигает)", "Minor alert": "Незначительный", "Major flashing": "Серьёзный (мигает)", "Major alert": "Серьёзный",
 		"show": "Показать оверлей", "hide": "Скрыть оверлей", "hide_minimized": "Скрывать при сворачивании и смене окна",
@@ -105,6 +125,16 @@ var trayTranslations = map[string]map[string]string{
 		"game_ready":    "Телеметрію гри підключено",
 		"offline_title": "Телеметрія недоступна", "offline_body": "Запустіть Star Citizen.",
 		"settings_hint": "Для налаштувань зайдіть на scop.scitizen.net/agent",
+
+		"key_menu":   "Клавіша оверлея: %s",
+		"key_none":   "вимкнена",
+		"key_taken":  "%s (недоступна)",
+		"key_change": "Змінити…",
+		"key_off":    "Вимкнути",
+		"key_press":  "Натисніть клавішу для оверлея",
+		"key_cancel": "Esc: скасувати",
+		"key_busy":   "%s зайнята іншою програмою",
+		"key_again":  "Натисніть іншу клавішу. Esc: скасувати",
 
 		"connection_online": "Онлайн", "connection_offline": "Офлайн", "webrtc_toggle": "Пряме з’єднання (WebRTC)", "share_data": "Ділитися ігровими даними з SCOP",
 		"character": "Персонаж", "ship": "Корабель", "actions": "Дії", "main_menu": "ГОЛОВНЕ МЕНЮ", "no_metrics": "У ГРІ — НЕМАЄ ДАНИХ", "game_offline": "ГРА НЕ ЗАПУЩЕНА", "more": "+%d ще (налаштування сайту)", "Safe": "Безпечна", "Safe (Breathable)": "Безпечна", "Dangerous": "Небезпечна", "Retracted": "Прибрано", "Deployed": "Випущено", "Deploying": "Випускається", "Not supported": "Не підтримується", "ON": "УВІМК", "OFF": "ВИМК", "Opened": "Відчинені", "Closed": "Зачинені", "Unlocked": "Розблоковані", "Locked": "Замкнені", "Retracting": "Прибирається", "NAV": "NAV", "SCM": "SCM", "Stealth": "Прихованість", "Nominal": "Норма", "Minor flashing": "Незначний (блимає)", "Minor alert": "Незначний", "Major flashing": "Серйозний (блимає)", "Major alert": "Серйозний",

@@ -69,12 +69,7 @@ type xOverlay struct {
 	lastOpacity                         int
 	themeState                          overlayThemeState
 	order                               xOrderPlate
-	keyCodes                            map[uint32]byte
-	hotkey                              string // the site setting last applied
-	hotkeySynced                        bool
-	hotkeyCode                          byte
-	keyReleased                         uint32
-	toggle, hotkeyChanged               func()
+	hotkey                              xHotkeyUI
 }
 
 func x16(b []byte, n int) uint16       { return binary.LittleEndian.Uint16(b[n : n+2]) }
@@ -402,6 +397,9 @@ func (ui *xOverlay) setupWindow() error {
 	if err := ui.req(18, 0, prop); err != nil {
 		return err
 	}
+	if err := ui.setupHotkeyAtoms(); err != nil {
+		return err
+	}
 	// ShapeInput(2) is available with Shape 1.1+ and makes the full overlay
 	// click-through (the window never steals focus or blocks the game).
 	query := make([]byte, 4+len("SHAPE"))
@@ -479,9 +477,6 @@ func newXOverlay(a *Application) (*xOverlay, error) {
 		conn.Close()
 		return nil, err
 	}
-	if err := ui.loadKeyCodes(); err != nil {
-		logLine("overlay key unavailable: " + err.Error())
-	}
 	if err := conn.SetDeadline(time.Time{}); err != nil {
 		conn.Close()
 		return nil, err
@@ -517,9 +512,6 @@ func xOverlayHeight(rows []MetricSpec) int {
 	return height
 }
 func (ui *xOverlay) showFrame() error {
-	if err := ui.syncHotkey(); err != nil {
-		return err
-	}
 	if err := ui.showOrder(); err != nil {
 		return err
 	}
@@ -1114,8 +1106,9 @@ func (ui *xOverlay) run(changed <-chan struct{}, quit <-chan struct{}) error {
 	errs := make(chan error, 1)
 	events := make(chan [32]byte, 64)
 	saved := make(chan error, 1)
-	refused := make(chan struct{}, 1)
+	ui.hotkey.grabResults = make(chan bool, 16)
 	go func() {
+		grabRefused := false
 		for {
 			header := make([]byte, 32)
 			if _, err := io.ReadFull(ui.conn, header); err != nil {
@@ -1123,17 +1116,17 @@ func (ui *xOverlay) run(changed <-chan struct{}, quit <-chan struct{}) error {
 				return
 			}
 			if header[0] == 0 && header[10] == xGrabKey {
-				select {
-				case refused <- struct{}{}:
-				default:
-				}
+				grabRefused = true
+				continue
+			}
+			if header[0] == 0 && header[10] == xSetInputFocus { // the key window has gone already
 				continue
 			}
 			if header[0] == 0 {
 				errs <- fmt.Errorf("X11 server protocol error %d (request opcode %d)", header[1], header[10])
 				return
 			}
-			if header[0] == 1 { // Drain unexpected reply to avoid stream desynchronization.
+			if header[0] == 1 { // The only request with a reply here follows a key grab.
 				length := int(x32(header, 4)) * 4
 				if length > 1<<20 {
 					errs <- errors.New("unexpected X11 reply too large")
@@ -1143,6 +1136,8 @@ func (ui *xOverlay) run(changed <-chan struct{}, quit <-chan struct{}) error {
 					errs <- err
 					return
 				}
+				ui.hotkey.grabResults <- !grabRefused
+				grabRefused = false
 				continue
 			}
 			select {
@@ -1160,11 +1155,17 @@ func (ui *xOverlay) run(changed <-chan struct{}, quit <-chan struct{}) error {
 	if err := ui.showFrame(); err != nil {
 		return err
 	}
+	if err := ui.syncHotkey(); err != nil {
+		return err
+	}
 	for {
 		select {
 		case <-quit:
 			return nil
 		case <-changed:
+			if err := ui.syncHotkey(); err != nil {
+				return err
+			}
 			if err := ui.showFrame(); err != nil {
 				return err
 			}
@@ -1177,12 +1178,23 @@ func (ui *xOverlay) run(changed <-chan struct{}, quit <-chan struct{}) error {
 			if e := ui.showFrame(); e != nil {
 				return e
 			}
-		case <-refused:
-			ui.hotkeyRefused()
+		case <-ui.hotkey.open:
+			if err := ui.openHotkeyWindow(); err != nil {
+				return err
+			}
+		case granted := <-ui.hotkey.grabResults:
+			if err := ui.onGrabResult(granted); err != nil {
+				return err
+			}
 		case ev := <-events:
 			code := ev[0] & 0x7f
+			if handled, err := ui.onHotkeyWindowEvent(ev[:]); err != nil {
+				return err
+			} else if handled {
+				continue
+			}
 			if code == 2 || code == 3 {
-				ui.onKey(ev)
+				ui.onHotkey(ev[:])
 				continue
 			}
 			if code == 12 && ui.visible {

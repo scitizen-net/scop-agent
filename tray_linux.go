@@ -79,6 +79,7 @@ type linuxTray struct {
 	editing               *atomic.Bool
 	changed               chan<- struct{}
 	quit                  chan<- struct{}
+	openKeyWindow         chan struct{}
 	icons                 []trayIcon
 	dbMu                  sync.RWMutex
 	db                    *dbusConnection
@@ -98,7 +99,7 @@ func newLinuxTray(app *Application, hidden *atomic.Bool, changed chan<- struct{}
 	if e != nil {
 		return nil, e
 	}
-	t := &linuxTray{app: app, hidden: hidden, changed: changed, quit: quit, icons: icons, name: fmt.Sprintf("org.freedesktop.StatusNotifierItem-%d-1", os.Getpid())}
+	t := &linuxTray{app: app, hidden: hidden, changed: changed, quit: quit, openKeyWindow: make(chan struct{}, 1), icons: icons, name: fmt.Sprintf("org.freedesktop.StatusNotifierItem-%d-1", os.Getpid())}
 	t.rev.Store(1)
 	settings, _, _, _ := app.renderSnapshot()
 	t.settingsRevision.Store(settings.Revision)
@@ -185,6 +186,15 @@ func (t *linuxTray) click(id int32) {
 		if err := t.app.setLanguage(choices[id]); err != nil {
 			logLine("language: save failed: " + err.Error())
 		}
+		t.menuChanged()
+	case 14:
+		select {
+		case t.openKeyWindow <- struct{}{}:
+		default:
+		}
+	case 15:
+		t.app.saveOverlayHotkey("")
+		t.notify()
 		t.menuChanged()
 	case 3:
 		logLine("Linux tray: Exit selected")
@@ -275,7 +285,7 @@ func (t *linuxTray) propertyMap(b *dbusEncoder, iface string, names []string) {
 }
 func validTrayMenuID(id int32) bool {
 	switch id {
-	case 0, 1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 20, 30, 31, 32, 33, 34:
+	case 0, 1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 20, 30, 31, 32, 33, 34:
 		return true
 	}
 	return false
@@ -298,6 +308,12 @@ func (t *linuxTray) menuNames(id int32) []string {
 			label += " (" + key + ")"
 		}
 		return []string{label}
+	case 13:
+		return []string{t.app.hotkeyMenuLabel()}
+	case 14:
+		return []string{t.app.tr("key_change")}
+	case 15:
+		return []string{t.app.tr("key_off")}
 	case 2:
 		return []string{t.app.tr("open_site")}
 	case 4:
@@ -378,7 +394,7 @@ func (t *linuxTray) menuProperties(b *dbusEncoder, id int32) {
 				}
 			})
 		}
-		if id == 0 || id == 30 {
+		if id == 0 || id == 13 || id == 30 {
 			b.align(8)
 			b.str("children-display")
 			b.variant("s", func(b *dbusEncoder) { b.str("submenu") })
@@ -405,11 +421,16 @@ func (t *linuxTray) menuLayout(b *dbusEncoder, id int32, withChildren bool) {
 			if t.app.gameSupportsActionCatalog() {
 				children = append(children, 8)
 			}
-			children = append(children, 6, 1, 2, 4, 12, 7)
+			children = append(children, 6, 1, 13, 2, 4, 12, 7)
 			if t.app.updateVersion() != "" {
 				children = append(children, 20)
 			}
 			children = append(children, 30, 3)
+		} else if id == 13 {
+			children = []int32{14}
+			if t.app.savedOverlayHotkey() != "" {
+				children = append(children, 15)
+			}
 		} else if id == 30 {
 			children = []int32{31, 32, 33, 34}
 		}
